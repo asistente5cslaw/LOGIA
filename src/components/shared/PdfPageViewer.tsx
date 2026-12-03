@@ -9,9 +9,10 @@ GlobalWorkerOptions.workerSrc = new URL(
 interface PdfPageViewerProps {
   url: string;
   title: string;
+  compact?: boolean;
 }
 
-export function PdfPageViewer({ url, title }: PdfPageViewerProps) {
+export function PdfPageViewer({ url, title, compact = false }: PdfPageViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -78,7 +79,7 @@ export function PdfPageViewer({ url, title }: PdfPageViewerProps) {
   }, [title, url]);
 
   return (
-    <div className="relative max-h-[60vh] min-h-[420px] overflow-y-auto overflow-x-hidden rounded-xl bg-surface-container-low">
+    <div className={`relative overflow-y-auto overflow-x-hidden rounded-xl bg-surface-container-low scrollbar-none ${compact ? 'h-64 min-h-0 max-h-64' : 'max-h-[60vh] min-h-[420px]'}`}>
       {status === 'loading' && (
         <p className="absolute inset-0 z-10 flex items-center justify-center text-sm text-ink-muted">
           Cargando documento…

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Check, Download, Edit3, FileText, Image, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { PdfPageViewer } from '@/components/shared/PdfPageViewer';
 import { bienGeneralService } from '@/services/bienGeneralService';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -166,7 +167,7 @@ export function BienGeneralPage() {
     <div className="flex h-full min-h-0 flex-col px-4 pt-2.5 pb-4 sm:px-6 sm:py-6 md:px-8 max-w-5xl mx-auto w-full">
       <PageHeader title="Bien General" subtitle="Conversación general de la Logia Unión Fraternal No. 21" />
       <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-[#efe7df] shadow-card">
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5">
+        <div className="flex-1 overflow-y-auto scrollbar-none p-3 sm:p-5">
           {isLoading ? <p className="py-12 text-center text-sm text-ink-muted">Cargando conversación…</p> : messages.length === 0 ? (
             <div className="flex h-full min-h-[300px] items-center justify-center text-center text-sm text-ink-muted">Aún no hay mensajes. Inicia la conversación.</div>
           ) : (
@@ -218,7 +219,7 @@ export function BienGeneralPage() {
                         )}
                         {item.attachmentUrl && attachmentKind === 'pdf' && (
                           <div className="mt-2 overflow-hidden rounded-xl border border-black/10 bg-white/70">
-                            <iframe src={`${item.attachmentUrl}#page=1&view=FitH&toolbar=0&navpanes=0&scrollbar=0`} title={item.attachmentName || 'PDF adjunto'} scrolling="no" className="h-64 w-full min-w-[260px] overflow-hidden border-0" />
+                            <PdfPageViewer url={item.attachmentUrl} title={item.attachmentName || 'PDF adjunto'} compact />
                             <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 border-t border-black/10 px-2 py-1.5 text-[11px] text-primary hover:bg-white"><FileText className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></a>
                           </div>
                         )}
