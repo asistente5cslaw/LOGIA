@@ -59,6 +59,9 @@ Deno.serve(async (request) => {
       type?: string;
       [key: string]: unknown;
     };
+    if (requestPayload.type === 'bien_general') {
+      return response({ sent: 0, failed: 0, attempted: 0, removed: 0, disabled: true }, 200, headers);
+    }
     const isNewRegistrationNotice = requestPayload.type === 'nuevo_registro';
     const isIdentityResubmission = requestPayload.type === 'identidad_reenviada';
     const isNewMinuteNotice = requestPayload.type === 'nueva_acta';

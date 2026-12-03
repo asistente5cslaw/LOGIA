@@ -6,7 +6,6 @@ import { bienGeneralService } from '@/services/bienGeneralService';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import type { BienGeneralMessage } from '@/types';
-import { pushNotificationService } from '@/services/pushNotificationService';
 
 const MESSAGE_EDIT_WINDOW_MS = 3 * 60 * 1000;
 const CHAT_TIME_ZONE = 'America/Panama';
@@ -112,17 +111,6 @@ export function BienGeneralPage() {
       setMessage('');
       setFile(undefined);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      try {
-        const pushResult = await pushNotificationService.notifyBienGeneralMessage(displayName, message, Boolean(file));
-        if (pushResult.sent === 0 && pushResult.attempted === 0) {
-          toast.info('Mensaje enviado. No hay dispositivos push habilitados.');
-        } else if (pushResult.sent === 0 && pushResult.failed > 0) {
-          toast.warning(`Mensaje enviado, pero no pudo entregarse a ningún dispositivo (${pushResult.failed} con error).`);
-        }
-      } catch (notificationError) {
-        console.warn('El mensaje se guardó, pero no se pudo enviar la notificación push:', notificationError);
-        toast.warning('El mensaje se guardó, pero la notificación push no pudo enviarse.');
-      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.');
     } finally {

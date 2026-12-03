@@ -6,7 +6,7 @@ export interface PushNotificationPayload {
   body: string;
   url?: string;
   tag?: string;
-  type?: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia' | 'bien_general';
+  type?: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia';
   recipientRoles?: string[];
   recipientEmails?: string[];
   subscriptionId?: string;
@@ -21,7 +21,7 @@ export interface LodgeNotificationItem {
   time: string;
   timestamp: number;
   read: boolean;
-  type: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia' | 'bien_general';
+  type: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia';
 }
 
 export interface PushSubscriber {
@@ -637,22 +637,6 @@ class PushNotificationService {
       url: '/app/actas',
       tag: `comentario-acta-${formatNumber}-${Date.now()}`,
       type: 'comentario_acta',
-    });
-  }
-
-  public async notifyBienGeneralMessage(
-    senderName: string,
-    message: string,
-    hasAttachment = false,
-  ): Promise<{ sent: number; failed: number; attempted: number; removed: number }> {
-    const text = message.trim();
-    const preview = text || (hasAttachment ? 'Envió un archivo adjunto.' : 'Envió un nuevo mensaje.');
-    return this.sendPushToAll({
-      title: 'Nuevo mensaje en Bien General',
-      body: `${senderName}: ${preview}`,
-      url: '/app/bien-general',
-      tag: `bien-general-${Date.now()}`,
-      type: 'bien_general',
     });
   }
 
