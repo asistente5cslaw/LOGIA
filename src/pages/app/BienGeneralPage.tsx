@@ -49,6 +49,14 @@ function formatFileSize(size?: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function getAttachmentKind(item: BienGeneralMessage): 'image' | 'pdf' | 'file' {
+  const type = item.attachmentType?.toLowerCase() || '';
+  const name = item.attachmentName?.toLowerCase() || '';
+  if (type.startsWith('image/') || /\.(avif|bmp|gif|jpe?g|png|webp)$/i.test(name)) return 'image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+  return 'file';
+}
+
 export function BienGeneralPage() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<BienGeneralMessage[]>([]);
@@ -106,8 +114,10 @@ export function BienGeneralPage() {
       if (fileInputRef.current) fileInputRef.current.value = '';
       try {
         const pushResult = await pushNotificationService.notifyBienGeneralMessage(displayName, message, Boolean(file));
-        if (pushResult.sent === 0) {
-          toast.info('Mensaje enviado. No hay dispositivos disponibles para recibir push en este momento.');
+        if (pushResult.sent === 0 && pushResult.attempted === 0) {
+          toast.info('Mensaje enviado. No hay dispositivos push habilitados.');
+        } else if (pushResult.sent === 0 && pushResult.failed > 0) {
+          toast.warning(`Mensaje enviado, pero no pudo entregarse a ningún dispositivo (${pushResult.failed} con error).`);
         }
       } catch (notificationError) {
         console.warn('El mensaje se guardó, pero no se pudo enviar la notificación push:', notificationError);
@@ -175,6 +185,7 @@ export function BienGeneralPage() {
             <div className="space-y-2">
               {messages.map((item, index) => {
                 const mine = item.senderId === user?.id;
+                const attachmentKind = getAttachmentKind(item);
                 const dayKey = getChatDateKey(item.createdAt);
                 const previousDayKey = index > 0 ? getChatDateKey(messages[index - 1].createdAt) : null;
                 return (
@@ -211,19 +222,19 @@ export function BienGeneralPage() {
                             </div>
                           </div>
                         ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
-                        {item.attachmentUrl && item.attachmentType?.startsWith('image/') && (
+                        {item.attachmentUrl && attachmentKind === 'image' && (
                           <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-xl border border-black/10 bg-white/60 hover:bg-white">
                             <img src={item.attachmentUrl} alt={item.attachmentName || 'Imagen adjunta'} className="max-h-72 max-w-full rounded-xl object-contain" loading="lazy" />
                             <span className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-primary"><Image className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></span>
                           </a>
                         )}
-                        {item.attachmentUrl && item.attachmentType === 'application/pdf' && (
+                        {item.attachmentUrl && attachmentKind === 'pdf' && (
                           <div className="mt-2 overflow-hidden rounded-xl border border-black/10 bg-white/70">
-                            <iframe src={`${item.attachmentUrl}#toolbar=0&navpanes=0`} title={item.attachmentName || 'PDF adjunto'} className="h-64 w-full min-w-[260px] border-0" />
+                            <iframe src={`${item.attachmentUrl}#page=1&view=FitH&toolbar=0&navpanes=0&scrollbar=0`} title={item.attachmentName || 'PDF adjunto'} scrolling="no" className="h-64 w-full min-w-[260px] overflow-hidden border-0" />
                             <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 border-t border-black/10 px-2 py-1.5 text-[11px] text-primary hover:bg-white"><FileText className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></a>
                           </div>
                         )}
-                        {item.attachmentUrl && !item.attachmentType?.startsWith('image/') && item.attachmentType !== 'application/pdf' && (
+                        {item.attachmentUrl && attachmentKind === 'file' && (
                           <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
                             <FileText className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" />
                           </a>

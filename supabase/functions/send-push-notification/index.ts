@@ -187,6 +187,10 @@ Deno.serve(async (request) => {
       if (recipientIds.length === 0) return response({ sent: 0, removed: 0 });
       notificationRecipientIds = recipientIds;
       subscriptionsQuery = subscriptionsQuery.in('user_id', recipientIds);
+    } else if (isBienGeneralNotice) {
+      // Bien General se entrega a todos los dispositivos push habilitados,
+      // sin filtrar por rol, grado o estado del registro del miembro.
+      notificationRecipientIds = [];
     } else if ((recipientRoles && recipientRoles.length > 0) || (recipientEmails && recipientEmails.length > 0)) {
       const recipientIds = new Set<string>();
       if (recipientRoles && recipientRoles.length > 0) {
@@ -250,6 +254,7 @@ Deno.serve(async (request) => {
     if (error) throw error;
     let sent = 0;
     let removed = 0;
+    let failed = 0;
     for (const subscription of subscriptions || []) {
       try {
         await sendWebPush(
@@ -268,10 +273,12 @@ Deno.serve(async (request) => {
         if (statusCode === 404 || statusCode === 410) {
           await admin.from('push_subscriptions').delete().eq('id', subscription.id);
           removed++;
+        } else {
+          failed++;
         }
       }
     }
-    return response({ sent, removed, recipients: notificationRecipientIds.length }, 200, headers);
+    return response({ sent, failed, attempted: (subscriptions || []).length, removed, recipients: notificationRecipientIds.length }, 200, headers);
   } catch {
     return response({ error: 'No se pudo procesar la notificación' }, 500, headers);
   }

@@ -426,13 +426,15 @@ class PushNotificationService {
     }
   }
 
-  public async sendPushToAll(payload: PushNotificationPayload): Promise<{ sent: number; removed: number; duplicate?: boolean }> {
+  public async sendPushToAll(payload: PushNotificationPayload): Promise<{ sent: number; failed: number; attempted: number; removed: number; duplicate?: boolean }> {
     const { supabase, isSupabaseConfigured } = await import('@/lib/supabase');
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     const { data, error } = await supabase.functions.invoke('send-push-notification', { body: payload });
     if (error) throw error;
     return {
       sent: Number(data?.sent || 0),
+      failed: Number(data?.failed || 0),
+      attempted: Number(data?.attempted || 0),
       removed: Number(data?.removed || 0),
       duplicate: Boolean(data?.duplicate),
     };
@@ -642,7 +644,7 @@ class PushNotificationService {
     senderName: string,
     message: string,
     hasAttachment = false,
-  ): Promise<{ sent: number; removed: number }> {
+  ): Promise<{ sent: number; failed: number; attempted: number; removed: number }> {
     const text = message.trim();
     const preview = text || (hasAttachment ? 'Envió un archivo adjunto.' : 'Envió un nuevo mensaje.');
     return this.sendPushToAll({
