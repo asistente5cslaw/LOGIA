@@ -1,5 +1,18 @@
-import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+function base64UrlToString(value: string): string {
+  return value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+}
+
+function buildVapidKey() {
+  const publicKey = Deno.env.get('VAPID_PUBLIC_KEY');
+  const privateKey = Deno.env.get('VAPID_PRIVATE_KEY');
+  if (!publicKey || !privateKey) throw new Error('Faltan las claves VAPID');
+  const publicBytes = Uint8Array.from(atob(base64UrlToString(publicKey)), (char) => char.charCodeAt(0));
+  if (publicBytes.length !== 65 || publicBytes[0] !== 4) throw new Error('La clave pública VAPID no es válida');
+  const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return { kty: 'EC', crv: 'P-256', x: encode(publicBytes.slice(1, 33)), y: encode(publicBytes.slice(33, 65)), d: privateKey, ext: true };
+}
 
 const allowedOrigin = Deno.env.get('APP_ORIGIN') || 'https://logia-xi.vercel.app';
 function isAllowedOrigin(origin: string | null): boolean {
@@ -63,19 +76,16 @@ Deno.serve(async (request) => {
     );
     if (!elevated && !selfServiceNotice) return response({ error: 'No autorizado' }, 403, headers);
 
-    webpush.setVapidDetails(
-      Deno.env.get('VAPID_SUBJECT') || 'mailto:secretaria@unionfraternal21.org',
-      Deno.env.get('VAPID_PUBLIC_KEY')!,
-      Deno.env.get('VAPID_PRIVATE_KEY')!,
-    );
+    const { send: sendWebPush } = await import('https://esm.sh/@daaku/webpush@0.2.0?target=deno');
+    const vapidKey = buildVapidKey();
     const { recipientRoles, recipientEmails, subscriptionId, minuteDegree, ...notificationPayload } = requestPayload;
     const rawTitle = String(notificationPayload.title || 'Nueva notificación');
-    const rawBody = String(notificationPayload.body || '');
-    if (requestPayload.type === 'aviso' && rawBody.length > 130) {
+    const rawNotificationBody = String(notificationPayload.body || '');
+    if (requestPayload.type === 'aviso' && rawNotificationBody.length > 130) {
       return response({ error: 'El mensaje personalizado no puede superar 130 caracteres.' }, 400, headers);
     }
     const title = rawTitle.slice(0, requestPayload.type === 'aviso' ? 80 : 160);
-    const body = rawBody.slice(0, requestPayload.type === 'aviso' ? 130 : 2000);
+    const body = rawNotificationBody.slice(0, requestPayload.type === 'aviso' ? 130 : 2000);
     const safeUrl = typeof notificationPayload.url === 'string' && /^\/(?!\/)[^\s]{0,300}$/.test(notificationPayload.url) ? notificationPayload.url : null;
     const payload = JSON.stringify({ ...notificationPayload, title, body, url: safeUrl });
     const notificationTag = typeof notificationPayload.tag === 'string'
@@ -242,7 +252,16 @@ Deno.serve(async (request) => {
     let removed = 0;
     for (const subscription of subscriptions || []) {
       try {
-        await webpush.sendNotification({ endpoint: subscription.endpoint, expirationTime: subscription.expiration_time, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, payload);
+        await sendWebPush(
+          { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
+          payload,
+          {
+            ttl: 3600,
+            topic: notificationTag || 'logia-notificacion',
+            subscriber: Deno.env.get('VAPID_SUBJECT') || 'mailto:secretaria@unionfraternal21.org',
+            vapid: vapidKey,
+          },
+        );
         sent++;
       } catch (error) {
         const statusCode = (error as { statusCode?: number }).statusCode;

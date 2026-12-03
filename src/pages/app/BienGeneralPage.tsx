@@ -211,11 +211,21 @@ export function BienGeneralPage() {
                             </div>
                           </div>
                         ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
-                        {item.attachmentUrl && (
+                        {item.attachmentUrl && item.attachmentType?.startsWith('image/') && (
+                          <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-xl border border-black/10 bg-white/60 hover:bg-white">
+                            <img src={item.attachmentUrl} alt={item.attachmentName || 'Imagen adjunta'} className="max-h-72 max-w-full rounded-xl object-contain" loading="lazy" />
+                            <span className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-primary"><Image className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></span>
+                          </a>
+                        )}
+                        {item.attachmentUrl && item.attachmentType === 'application/pdf' && (
+                          <div className="mt-2 overflow-hidden rounded-xl border border-black/10 bg-white/70">
+                            <iframe src={`${item.attachmentUrl}#toolbar=0&navpanes=0`} title={item.attachmentName || 'PDF adjunto'} className="h-64 w-full min-w-[260px] border-0" />
+                            <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 border-t border-black/10 px-2 py-1.5 text-[11px] text-primary hover:bg-white"><FileText className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></a>
+                          </div>
+                        )}
+                        {item.attachmentUrl && !item.attachmentType?.startsWith('image/') && item.attachmentType !== 'application/pdf' && (
                           <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
-                            {item.attachmentType?.startsWith('image/') ? <Image className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
-                            <span className="min-w-0 flex-1 truncate">{item.attachmentName}</span>
-                            <Download className="h-3.5 w-3.5 shrink-0" />
+                            <FileText className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" />
                           </a>
                         )}
                         <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-muted">
