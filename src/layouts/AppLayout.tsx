@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
   CalendarDays,
@@ -15,6 +15,7 @@ import {
   Bell,
   MessageCircle,
   Megaphone,
+  MoreHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -51,6 +52,7 @@ const mobileNavItems = [
 export function AppLayout() {
   const { user, logout, userRoleName } = useAuth();
   const { showConfirm } = useAppleDialog();
+  const location = useLocation();
   const navigate = useNavigate();
   const [unreadBienGeneralCount, setUnreadBienGeneralCount] = useState(0);
 
@@ -77,10 +79,17 @@ export function AppLayout() {
   const visibleMobileNavItems = isIdentityRestricted
     ? mobileNavItems.filter((item) => item.to === '/app')
     : mobileNavItems;
+  const mobilePrimaryPaths = new Set(['/app', '/app/calendario', '/app/actas', '/app/asistencia']);
+  const mobilePrimaryNavItems = visibleMobileNavItems.filter((item) => mobilePrimaryPaths.has(item.to));
+  const mobileMoreNavItems = visibleMobileNavItems.filter((item) => !mobilePrimaryPaths.has(item.to));
   // Ajustes pertenece al cargo Administrador, no a un correo personal fijo.
   const canAccessSettings = user?.profile?.roleId === 'adm';
   const canAccessNotifications = user?.profile?.roleId === 'sec'
     || user?.profile?.technicalRole === 'secretary';
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const isMoreActive = !mobilePrimaryPaths.has(location.pathname)
+    || location.pathname === '/app/ajustes'
+    || location.pathname === '/app/notificaciones';
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -446,8 +455,46 @@ export function AppLayout() {
       </div>
 
       {/* Barra de navegación inferior móvil */}
+      {isMoreMenuOpen && (
+        <>
+          <button type="button" aria-label="Cerrar menú Más" onClick={() => setIsMoreMenuOpen(false)} className="fixed inset-0 z-30 bg-black/10 md:hidden" />
+          <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 w-64 rounded-2xl border border-border bg-white p-2 shadow-xl md:hidden">
+            <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">Más secciones</p>
+            {mobileMoreNavItems.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                onClick={() => setIsMoreMenuOpen(false)}
+                className={({ isActive }) => cn(
+                  'relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors',
+                  isActive ? 'bg-primary/10 text-primary' : 'text-ink-secondary hover:bg-surface-container'
+                )}
+              >
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="flex-1">{label}</span>
+                {to === '/app/bien-general' && unreadBienGeneralCount > 0 && (
+                  <span className="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {unreadBienGeneralCount > 99 ? '99+' : unreadBienGeneralCount}
+                  </span>
+                )}
+              </NavLink>
+            ))}
+            {canAccessSettings && (
+              <NavLink to="/app/ajustes" onClick={() => setIsMoreMenuOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors', isActive ? 'bg-primary/10 text-primary' : 'text-ink-secondary hover:bg-surface-container')}>
+                <Settings className="h-5 w-5 shrink-0" /><span>Ajustes</span>
+              </NavLink>
+            )}
+            {canAccessNotifications && (
+              <NavLink to="/app/notificaciones" onClick={() => setIsMoreMenuOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors', isActive ? 'bg-primary/10 text-primary' : 'text-ink-secondary hover:bg-surface-container')}>
+                <Bell className="h-5 w-5 shrink-0" /><span>Notificaciones</span>
+              </NavLink>
+            )}
+          </div>
+        </>
+      )}
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-border bg-white safe-area-bottom md:hidden shadow-lg">
-        {visibleMobileNavItems.map(({ to, label, icon: Icon, end }) => (
+        {mobilePrimaryNavItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -468,30 +515,10 @@ export function AppLayout() {
             )}
           </NavLink>
         ))}
-        {canAccessSettings && (
-          <NavLink
-            to="/app/ajustes"
-            className={({ isActive }) => cn(
-              'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors',
-              isActive ? 'text-primary font-semibold' : 'text-ink-muted hover:text-ink-secondary'
-            )}
-          >
-            <Settings className="h-5 w-5" />
-            <span className="truncate max-w-[56px]">Ajustes</span>
-          </NavLink>
-        )}
-        {canAccessNotifications && (
-          <NavLink
-            to="/app/notificaciones"
-            className={({ isActive }) => cn(
-              'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors',
-              isActive ? 'text-primary font-semibold' : 'text-ink-muted hover:text-ink-secondary'
-            )}
-          >
-            <Bell className="h-5 w-5" />
-            <span className="truncate max-w-[72px]">Notificaciones</span>
-          </NavLink>
-        )}
+        <button type="button" onClick={() => setIsMoreMenuOpen((open) => !open)} className={cn('relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors', isMoreActive || isMoreMenuOpen ? 'text-primary font-semibold' : 'text-ink-muted hover:text-ink-secondary')}>
+          <MoreHorizontal className="h-5 w-5" />
+          <span className="truncate max-w-[56px]">Más</span>
+        </button>
       </nav>
     </div>
   );
