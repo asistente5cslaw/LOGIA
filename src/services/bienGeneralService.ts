@@ -26,6 +26,9 @@ function mapMessage(row: Record<string, unknown>, attachmentUrl?: string): BienG
     attachmentUrl,
     createdAt: String(row.created_at),
     editedAt: row.edited_at ? String(row.edited_at) : undefined,
+    deletedAt: row.deleted_at ? String(row.deleted_at) : undefined,
+    deletedBy: row.deleted_by ? String(row.deleted_by) : undefined,
+    deletedMessage: row.deleted_message ? String(row.deleted_message) : undefined,
   };
 }
 
@@ -43,7 +46,7 @@ export const bienGeneralService = {
     return count || 0;
   },
 
-  async getMessages(): Promise<BienGeneralMessage[]> {
+  async getMessages(includeDeletedContent = false): Promise<BienGeneralMessage[]> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     const { data, error } = await supabase
       .from('bien_general_messages')
@@ -64,7 +67,20 @@ export const bienGeneralService = {
         if (item.signedUrl) urls.set(paths[index], item.signedUrl);
       });
     }
-    return rows.map((row) => mapMessage(row, row.attachment_path ? urls.get(row.attachment_path) : undefined));
+    const deletedIds = rows.filter((row) => row.deleted_at).map((row) => String(row.id));
+    const { data: deletedRows } = includeDeletedContent && deletedIds.length > 0
+      ? await supabase.from('bien_general_deleted_messages').select('message_id, original_message, deleted_at, deleted_by').in('message_id', deletedIds)
+      : { data: [] };
+    const auditByMessageId = new Map((deletedRows || []).map((row) => [String(row.message_id), row]));
+    return rows.map((row) => {
+      const audit = auditByMessageId.get(String(row.id));
+      return mapMessage({
+        ...row,
+        deleted_message: audit?.original_message,
+        deleted_at: audit?.deleted_at || row.deleted_at,
+        deleted_by: audit?.deleted_by || row.deleted_by,
+      }, row.attachment_path ? urls.get(row.attachment_path) : undefined);
+    });
   },
 
   async sendMessage(input: { message: string; senderName: string; file?: File }): Promise<BienGeneralMessage> {
@@ -117,9 +133,8 @@ export const bienGeneralService = {
 
   async deleteMessage(message: BienGeneralMessage): Promise<void> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
-    const { error } = await supabase.from('bien_general_messages').delete().eq('id', message.id);
+    const { error } = await supabase.rpc('delete_bien_general_message', { target_message_id: message.id });
     if (error) throw error;
-    if (message.attachmentPath) await supabase.storage.from(BUCKET).remove([message.attachmentPath]);
   },
 
   async updateMessage(messageId: string, message: string): Promise<BienGeneralMessage> {

@@ -71,10 +71,11 @@ export function BienGeneralPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const displayName = user?.displayName || user?.profile?.displayName || 'Hermano';
+  const canViewDeletedMessages = user?.profile?.technicalRole === 'admin';
 
   const loadMessages = async () => {
     try {
-      setMessages(await bienGeneralService.getMessages());
+      setMessages(await bienGeneralService.getMessages(canViewDeletedMessages));
     } catch {
       toast.error('No se pudo cargar Bien General.');
     } finally {
@@ -186,6 +187,7 @@ export function BienGeneralPage() {
             <div className="space-y-2">
               {messages.map((item, index) => {
                 const mine = item.senderId === user?.id;
+                const isDeleted = Boolean(item.deletedAt);
                 const attachmentKind = getAttachmentKind(item);
                 const dayKey = getChatDateKey(item.createdAt);
                 const previousDayKey = index > 0 ? getChatDateKey(messages[index - 1].createdAt) : null;
@@ -201,7 +203,11 @@ export function BienGeneralPage() {
                     <div className={`group flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div className={`relative max-w-[88%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${mine ? 'rounded-br-sm bg-[#d9fdd3]' : 'rounded-bl-sm bg-white'}`}>
                         {!mine && <p className="mb-0.5 text-xs font-bold text-primary">{item.senderName}</p>}
-                        {editingMessageId === item.id && currentTime - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS ? (
+                        {isDeleted ? (
+                          <p className="text-sm italic text-ink-muted">
+                            {canViewDeletedMessages && item.deletedMessage ? `Mensaje eliminado: ${item.deletedMessage}` : 'Mensaje eliminado'}
+                          </p>
+                        ) : editingMessageId === item.id && currentTime - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS ? (
                           <div className="space-y-2">
                             <textarea
                               value={editingMessageText}
@@ -223,26 +229,26 @@ export function BienGeneralPage() {
                             </div>
                           </div>
                         ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
-                        {item.attachmentUrl && attachmentKind === 'image' && (
+                        {!isDeleted && item.attachmentUrl && attachmentKind === 'image' && (
                           <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 block overflow-hidden rounded-xl border border-black/10 bg-white/60 hover:bg-white">
                             <img src={item.attachmentUrl} alt={item.attachmentName || 'Imagen adjunta'} className="max-h-72 max-w-full rounded-xl object-contain" loading="lazy" />
                             <span className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-primary"><Image className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></span>
                           </a>
                         )}
-                        {item.attachmentUrl && attachmentKind === 'pdf' && (
+                        {!isDeleted && item.attachmentUrl && attachmentKind === 'pdf' && (
                           <div className="mt-2 overflow-hidden rounded-xl border border-black/10 bg-white/70">
                             <PdfPageViewer url={item.attachmentUrl} title={item.attachmentName || 'PDF adjunto'} compact />
                             <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 border-t border-black/10 px-2 py-1.5 text-[11px] text-primary hover:bg-white"><FileText className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" /></a>
                           </div>
                         )}
-                        {item.attachmentUrl && attachmentKind === 'file' && (
+                        {!isDeleted && item.attachmentUrl && attachmentKind === 'file' && (
                           <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
                             <FileText className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.attachmentName}</span><Download className="h-3.5 w-3.5 shrink-0" />
                           </a>
                         )}
                         <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-muted">
                           <span>{formatChatTime(item.createdAt)}{item.editedAt ? ' · editado' : ''}</span>
-                          {mine && editingMessageId !== item.id && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          {mine && !isDeleted && editingMessageId !== item.id && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                             {currentTime - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS && <button type="button" onClick={() => startEditing(item)} title="Editar mensaje (disponible durante 3 minutos)" className="hover:text-primary"><Edit3 className="h-3 w-3" /></button>}
                             <button type="button" onClick={() => void handleDelete(item)} title="Eliminar mensaje" className="hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
                           </div>}

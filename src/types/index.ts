@@ -292,6 +292,9 @@ export interface BienGeneralMessage {
   attachmentUrl?: string;
   createdAt: string;
   editedAt?: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedMessage?: string;
 }
 
 export interface VisitorAttendance {
