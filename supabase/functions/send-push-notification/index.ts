@@ -2,8 +2,13 @@ import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const allowedOrigin = Deno.env.get('APP_ORIGIN') || 'https://logia-xi.vercel.app';
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin || origin === allowedOrigin) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
 const corsHeaders = (origin: string | null) => ({
-  'Access-Control-Allow-Origin': origin === allowedOrigin ? allowedOrigin : 'null',
+  'Access-Control-Allow-Origin': isAllowedOrigin(origin) ? (origin || allowedOrigin) : 'null',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   Vary: 'Origin',
@@ -209,7 +214,9 @@ Deno.serve(async (request) => {
         .map((recipient) => recipient.id);
     }
 
-    if (notificationRecipientIds.length > 0) {
+    // Bien General usa exclusivamente Web Push. No se guarda en la bandeja
+    // interna de notificaciones, para que el chat no genere avisos persistentes.
+    if (notificationRecipientIds.length > 0 && !isBienGeneralNotice) {
       const { error: notificationError } = await admin.from('push_notifications').insert(
         notificationRecipientIds.map((userId) => ({
           user_id: userId,

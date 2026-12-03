@@ -105,9 +105,13 @@ export function BienGeneralPage() {
       setFile(undefined);
       if (fileInputRef.current) fileInputRef.current.value = '';
       try {
-        await pushNotificationService.notifyBienGeneralMessage(displayName, message, Boolean(file));
+        const pushResult = await pushNotificationService.notifyBienGeneralMessage(displayName, message, Boolean(file));
+        if (pushResult.sent === 0) {
+          toast.info('Mensaje enviado. No hay dispositivos disponibles para recibir push en este momento.');
+        }
       } catch (notificationError) {
         console.warn('El mensaje se guardó, pero no se pudo enviar la notificación push:', notificationError);
+        toast.warning('El mensaje se guardó, pero la notificación push no pudo enviarse.');
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.');
