@@ -14,6 +14,7 @@ import {
   Settings,
   Bell,
   MessageCircle,
+  Megaphone,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -29,6 +30,7 @@ import { DATA_CHANGED_EVENT } from '@/hooks/useRealtimeRefresh';
 const desktopNavItems = [
   { to: '/app', label: 'Inicio', icon: Home, end: true },
   { to: '/app/calendario', label: 'Calendario', icon: CalendarDays, end: false },
+  { to: '/app/convocatorias', label: 'Convocatorias', icon: Megaphone, end: false },
   { to: '/app/actas', label: 'Comunicaciones', icon: FileText, end: false },
   { to: '/app/asistencia', label: 'Asistencia', icon: CheckSquare, end: false },
   { to: '/app/bien-general', label: 'Bien General', icon: MessageCircle, end: false },
@@ -38,6 +40,7 @@ const desktopNavItems = [
 const mobileNavItems = [
   { to: '/app', label: 'Inicio', icon: Home, end: true },
   { to: '/app/calendario', label: 'Calendario', icon: CalendarDays, end: false },
+  { to: '/app/convocatorias', label: 'Convocatorias', icon: Megaphone, end: false },
   { to: '/app/actas', label: 'Comunicaciones', icon: FileText, end: false },
   { to: '/app/asistencia', label: 'Asistencia', icon: CheckSquare, end: false },
   { to: '/app/bien-general', label: 'Bien General', icon: MessageCircle, end: false },

@@ -46,8 +46,9 @@ Deno.serve(async (request) => {
     const isNewMinuteNotice = requestPayload.type === 'nueva_acta';
     const isMinuteCorrectionNotice = requestPayload.type === 'comentario_acta';
     const isAttendanceNotice = requestPayload.type === 'asistencia';
+    const isBienGeneralNotice = requestPayload.type === 'bien_general';
     const elevated = Boolean(profile && !profile.access_disabled && (['admin', 'secretary'].includes(profile.technical_role) || profile.role_id === 'vm' || profile.role_id === 'sec'));
-    const selfServiceNotice = Boolean(profile && !profile.access_disabled && profile.technical_role === 'member' && (isNewRegistrationNotice || isIdentityResubmission || isMinuteCorrectionNotice || isAttendanceNotice));
+    const selfServiceNotice = Boolean(profile && !profile.access_disabled && profile.technical_role === 'member' && (isNewRegistrationNotice || isIdentityResubmission || isMinuteCorrectionNotice || isAttendanceNotice || isBienGeneralNotice));
     if (!elevated && !selfServiceNotice) return response({ error: 'No autorizado' }, 403, headers);
 
     webpush.setVapidDetails(

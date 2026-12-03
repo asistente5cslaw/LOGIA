@@ -16,6 +16,7 @@ function mapMessage(row: Record<string, unknown>, attachmentUrl?: string): BienG
     attachmentSize: row.attachment_size as number | undefined,
     attachmentUrl,
     createdAt: String(row.created_at),
+    editedAt: row.edited_at ? String(row.edited_at) : undefined,
   };
 }
 
@@ -91,5 +92,23 @@ export const bienGeneralService = {
     const { error } = await supabase.from('bien_general_messages').delete().eq('id', message.id);
     if (error) throw error;
     if (message.attachmentPath) await supabase.storage.from(BUCKET).remove([message.attachmentPath]);
+  },
+
+  async updateMessage(messageId: string, message: string): Promise<BienGeneralMessage> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { data, error } = await supabase
+      .from('bien_general_messages')
+      .update({ message: message.trim(), edited_at: new Date().toISOString() })
+      .eq('id', messageId)
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    let attachmentUrl: string | undefined;
+    if (data.attachment_path) {
+      const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(data.attachment_path, 60 * 60);
+      attachmentUrl = signed?.signedUrl;
+    }
+    return mapMessage(data, attachmentUrl);
   },
 };

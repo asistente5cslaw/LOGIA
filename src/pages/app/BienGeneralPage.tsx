@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Image, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { Check, Download, Edit3, FileText, Image, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { bienGeneralService } from '@/services/bienGeneralService';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import type { BienGeneralMessage } from '@/types';
+import { pushNotificationService } from '@/services/pushNotificationService';
 
 function formatChatTime(value: string): string {
   return new Intl.DateTimeFormat('es-PA', { hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
@@ -25,6 +26,9 @@ export function BienGeneralPage() {
   const [file, setFile] = useState<File | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingMessageText, setEditingMessageText] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const displayName = user?.displayName || user?.profile?.displayName || 'Hermano';
@@ -49,6 +53,7 @@ export function BienGeneralPage() {
     if (!isSupabaseConfigured()) return undefined;
     const channel = supabase.channel('bien-general-chat')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); });
     channel.subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -63,6 +68,11 @@ export function BienGeneralPage() {
       setMessage('');
       setFile(undefined);
       if (fileInputRef.current) fileInputRef.current.value = '';
+      try {
+        await pushNotificationService.notifyBienGeneralMessage(displayName, message, Boolean(file));
+      } catch (notificationError) {
+        console.warn('El mensaje se guardó, pero no se pudo enviar la notificación push:', notificationError);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.');
     } finally {
@@ -75,6 +85,34 @@ export function BienGeneralPage() {
       await bienGeneralService.deleteMessage(item);
       setMessages((current) => current.filter((messageItem) => messageItem.id !== item.id));
     } catch { toast.error('No se pudo eliminar el mensaje.'); }
+  };
+
+  const startEditing = (item: BienGeneralMessage) => {
+    setEditingMessageId(item.id);
+    setEditingMessageText(item.message);
+  };
+
+  const cancelEditing = () => {
+    setEditingMessageId(null);
+    setEditingMessageText('');
+  };
+
+  const handleUpdate = async (item: BienGeneralMessage) => {
+    if (isUpdating) return;
+    if (!editingMessageText.trim() && !item.attachmentPath) {
+      toast.error('El mensaje no puede quedar vacío.');
+      return;
+    }
+    setIsUpdating(true);
+    try {
+      const updated = await bienGeneralService.updateMessage(item.id, editingMessageText);
+      setMessages((current) => current.map((messageItem) => messageItem.id === item.id ? updated : messageItem));
+      cancelEditing();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo editar el mensaje.');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   return (
@@ -92,7 +130,28 @@ export function BienGeneralPage() {
                   <div key={item.id} className={`group flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div className={`relative max-w-[88%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${mine ? 'rounded-br-sm bg-[#d9fdd3]' : 'rounded-bl-sm bg-white'}`}>
                       {!mine && <p className="mb-0.5 text-xs font-bold text-primary">{item.senderName}</p>}
-                      {item.message && <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p>}
+                      {editingMessageId === item.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            value={editingMessageText}
+                            onChange={(event) => setEditingMessageText(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') cancelEditing();
+                              if (event.key === 'Enter' && !event.shiftKey) {
+                                event.preventDefault();
+                                void handleUpdate(item);
+                              }
+                            }}
+                            autoFocus
+                            rows={2}
+                            className="min-h-[44px] w-full resize-none rounded-xl border border-primary/30 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button type="button" onClick={cancelEditing} disabled={isUpdating} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-secondary hover:bg-black/5">Cancelar</button>
+                            <button type="button" onClick={() => void handleUpdate(item)} disabled={isUpdating} className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"><Check className="h-3 w-3" />Guardar</button>
+                          </div>
+                        </div>
+                      ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
                       {item.attachmentUrl && (
                         <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
                           {item.attachmentType?.startsWith('image/') ? <Image className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
@@ -101,8 +160,11 @@ export function BienGeneralPage() {
                         </a>
                       )}
                       <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-muted">
-                        <span>{formatChatTime(item.createdAt)}</span>
-                        {mine && <button type="button" onClick={() => void handleDelete(item)} title="Eliminar mensaje" className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"><Trash2 className="h-3 w-3" /></button>}
+                        <span>{formatChatTime(item.createdAt)}{item.editedAt ? ' · editado' : ''}</span>
+                        {mine && editingMessageId !== item.id && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button type="button" onClick={() => startEditing(item)} title="Editar mensaje" className="hover:text-primary"><Edit3 className="h-3 w-3" /></button>
+                          <button type="button" onClick={() => void handleDelete(item)} title="Eliminar mensaje" className="hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
+                        </div>}
                       </div>
                     </div>
                   </div>

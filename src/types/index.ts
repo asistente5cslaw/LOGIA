@@ -291,6 +291,7 @@ export interface BienGeneralMessage {
   attachmentSize?: number;
   attachmentUrl?: string;
   createdAt: string;
+  editedAt?: string;
 }
 
 export interface VisitorAttendance {

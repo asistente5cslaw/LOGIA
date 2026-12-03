@@ -15,6 +15,7 @@ import { MembersPage } from '@/pages/app/MembersPage';
 import { SettingsPage } from '@/pages/app/SettingsPage';
 import { NotificationsPage } from '@/pages/app/NotificationsPage';
 import { BienGeneralPage } from '@/pages/app/BienGeneralPage';
+import { ConvocationsPage } from '@/pages/app/ConvocationsPage';
 import { ErrorPage } from '@/pages/ErrorPage';
 
 export const router = createBrowserRouter([
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'calendario', element: <CalendarPage /> },
+      { path: 'convocatorias', element: <ConvocationsPage /> },
       { path: 'actas', element: <MinutesPage /> },
       { path: 'asistencia', element: <AttendancePage /> },
       { path: 'miembros', element: <MembersPage /> },
