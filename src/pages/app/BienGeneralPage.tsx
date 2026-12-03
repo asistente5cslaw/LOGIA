@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Check, Download, Edit3, FileText, Image, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -8,8 +8,38 @@ import { useAuth } from '@/hooks/useAuth';
 import type { BienGeneralMessage } from '@/types';
 import { pushNotificationService } from '@/services/pushNotificationService';
 
+const MESSAGE_EDIT_WINDOW_MS = 3 * 60 * 1000;
+const CHAT_TIME_ZONE = 'America/Panama';
+
 function formatChatTime(value: string): string {
-  return new Intl.DateTimeFormat('es-PA', { hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
+  return new Intl.DateTimeFormat('es-PA', { timeZone: CHAT_TIME_ZONE, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
+}
+
+function getChatDateParts(value: string): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: CHAT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(value));
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value || 0);
+  return { year: part('year'), month: part('month'), day: part('day') };
+}
+
+function getChatDateKey(value: string): string {
+  const { year, month, day } = getChatDateParts(value);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function formatChatDayLabel(value: string): string {
+  const target = getChatDateParts(value);
+  const today = getChatDateParts(new Date().toISOString());
+  const targetUtc = Date.UTC(target.year, target.month - 1, target.day);
+  const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
+  const dayDifference = Math.round((todayUtc - targetUtc) / (24 * 60 * 60 * 1000));
+  if (dayDifference === 0) return 'Hoy';
+  if (dayDifference === 1) return 'Ayer';
+  return `${String(target.day).padStart(2, '0')}/${String(target.month).padStart(2, '0')}/${target.year}`;
 }
 
 function formatFileSize(size?: number): string {
@@ -29,6 +59,7 @@ export function BienGeneralPage() {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingMessageText, setEditingMessageText] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const displayName = user?.displayName || user?.profile?.displayName || 'Hermano';
@@ -44,6 +75,11 @@ export function BienGeneralPage() {
   };
 
   useEffect(() => { void loadMessages(); }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -88,6 +124,10 @@ export function BienGeneralPage() {
   };
 
   const startEditing = (item: BienGeneralMessage) => {
+    if (currentTime - new Date(item.createdAt).getTime() >= MESSAGE_EDIT_WINDOW_MS) {
+      toast.info('Solo puedes editar un mensaje durante los primeros 3 minutos.');
+      return;
+    }
     setEditingMessageId(item.id);
     setEditingMessageText(item.message);
   };
@@ -99,6 +139,11 @@ export function BienGeneralPage() {
 
   const handleUpdate = async (item: BienGeneralMessage) => {
     if (isUpdating) return;
+    if (currentTime - new Date(item.createdAt).getTime() >= MESSAGE_EDIT_WINDOW_MS) {
+      cancelEditing();
+      toast.info('El plazo de edición de 3 minutos ya terminó.');
+      return;
+    }
     if (!editingMessageText.trim() && !item.attachmentPath) {
       toast.error('El mensaje no puede quedar vacío.');
       return;
@@ -124,50 +169,61 @@ export function BienGeneralPage() {
             <div className="flex h-full min-h-[300px] items-center justify-center text-center text-sm text-ink-muted">Aún no hay mensajes. Inicia la conversación.</div>
           ) : (
             <div className="space-y-2">
-              {messages.map((item) => {
+              {messages.map((item, index) => {
                 const mine = item.senderId === user?.id;
+                const dayKey = getChatDateKey(item.createdAt);
+                const previousDayKey = index > 0 ? getChatDateKey(messages[index - 1].createdAt) : null;
                 return (
-                  <div key={item.id} className={`group flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`relative max-w-[88%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${mine ? 'rounded-br-sm bg-[#d9fdd3]' : 'rounded-bl-sm bg-white'}`}>
-                      {!mine && <p className="mb-0.5 text-xs font-bold text-primary">{item.senderName}</p>}
-                      {editingMessageId === item.id ? (
-                        <div className="space-y-2">
-                          <textarea
-                            value={editingMessageText}
-                            onChange={(event) => setEditingMessageText(event.target.value)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Escape') cancelEditing();
-                              if (event.key === 'Enter' && !event.shiftKey) {
-                                event.preventDefault();
-                                void handleUpdate(item);
-                              }
-                            }}
-                            autoFocus
-                            rows={2}
-                            className="min-h-[44px] w-full resize-none rounded-xl border border-primary/30 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary"
-                          />
-                          <div className="flex justify-end gap-1.5">
-                            <button type="button" onClick={cancelEditing} disabled={isUpdating} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-secondary hover:bg-black/5">Cancelar</button>
-                            <button type="button" onClick={() => void handleUpdate(item)} disabled={isUpdating} className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"><Check className="h-3 w-3" />Guardar</button>
-                          </div>
-                        </div>
-                      ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
-                      {item.attachmentUrl && (
-                        <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
-                          {item.attachmentType?.startsWith('image/') ? <Image className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
-                          <span className="min-w-0 flex-1 truncate">{item.attachmentName}</span>
-                          <Download className="h-3.5 w-3.5 shrink-0" />
-                        </a>
-                      )}
-                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-muted">
-                        <span>{formatChatTime(item.createdAt)}{item.editedAt ? ' · editado' : ''}</span>
-                        {mine && editingMessageId !== item.id && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                          <button type="button" onClick={() => startEditing(item)} title="Editar mensaje" className="hover:text-primary"><Edit3 className="h-3 w-3" /></button>
-                          <button type="button" onClick={() => void handleDelete(item)} title="Eliminar mensaje" className="hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
-                        </div>}
+                  <Fragment key={item.id}>
+                    {dayKey !== previousDayKey && (
+                      <div className="flex justify-center py-2">
+                        <span className="rounded-full bg-white/80 px-3 py-1 text-[11px] font-semibold text-ink-muted shadow-sm">
+                          {formatChatDayLabel(item.createdAt)}
+                        </span>
                       </div>
+                    )}
+                    <div className={`group flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`relative max-w-[88%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${mine ? 'rounded-br-sm bg-[#d9fdd3]' : 'rounded-bl-sm bg-white'}`}>
+                        {!mine && <p className="mb-0.5 text-xs font-bold text-primary">{item.senderName}</p>}
+                        {editingMessageId === item.id && currentTime - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS ? (
+                          <div className="space-y-2">
+                            <textarea
+                              value={editingMessageText}
+                              onChange={(event) => setEditingMessageText(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Escape') cancelEditing();
+                                if (event.key === 'Enter' && !event.shiftKey) {
+                                  event.preventDefault();
+                                  void handleUpdate(item);
+                                }
+                              }}
+                              autoFocus
+                              rows={2}
+                              className="min-h-[44px] w-full resize-none rounded-xl border border-primary/30 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button type="button" onClick={cancelEditing} disabled={isUpdating} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-secondary hover:bg-black/5">Cancelar</button>
+                              <button type="button" onClick={() => void handleUpdate(item)} disabled={isUpdating} className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"><Check className="h-3 w-3" />Guardar</button>
+                            </div>
+                          </div>
+                        ) : item.message ? <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.message}</p> : null}
+                        {item.attachmentUrl && (
+                          <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 rounded-xl border border-black/10 bg-white/60 p-2 text-xs text-primary hover:bg-white">
+                            {item.attachmentType?.startsWith('image/') ? <Image className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
+                            <span className="min-w-0 flex-1 truncate">{item.attachmentName}</span>
+                            <Download className="h-3.5 w-3.5 shrink-0" />
+                          </a>
+                        )}
+                        <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-muted">
+                          <span>{formatChatTime(item.createdAt)}{item.editedAt ? ' · editado' : ''}</span>
+                          {mine && editingMessageId !== item.id && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                            {currentTime - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS && <button type="button" onClick={() => startEditing(item)} title="Editar mensaje (disponible durante 3 minutos)" className="hover:text-primary"><Edit3 className="h-3 w-3" /></button>}
+                            <button type="button" onClick={() => void handleDelete(item)} title="Eliminar mensaje" className="hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
+                          </div>}
+                        </div>
                     </div>
-                  </div>
+                    </div>
+                  </Fragment>
                 );
               })}
               <div ref={bottomRef} />
