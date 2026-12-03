@@ -2,6 +2,32 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { AttendanceRecord, AttendanceResponse, VisitorAttendance, AttendanceStatus, LodgeEvent } from '@/types';
 import { auditService } from './auditService';
 
+async function notifyAttendanceResponse(
+  eventId: string,
+  memberId: string,
+  response: 'confirmada' | 'excusa',
+  reason?: string,
+): Promise<void> {
+  try {
+    const { supabase } = await import('@/lib/supabase');
+    const [{ data: event }, { data: member }] = await Promise.all([
+      supabase.from('events').select('title').eq('id', eventId).maybeSingle(),
+      supabase.from('members').select('first_name, last_name').eq('id', memberId).maybeSingle(),
+    ]);
+    const { pushNotificationService } = await import('./pushNotificationService');
+    await pushNotificationService.notifyAttendanceResponse(
+      `${member?.first_name || 'Un hermano'} ${member?.last_name || ''}`.trim(),
+      event?.title || 'una tenida',
+      response,
+      reason,
+    );
+  } catch (error) {
+    // La respuesta de asistencia ya quedó guardada; un fallo push no debe
+    // impedir que el hermano complete la operación.
+    console.warn('No se pudo notificar la respuesta de asistencia:', error);
+  }
+}
+
 const notifyAttendanceChanged = (eventId: string) => {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('logia:data-changed', {
@@ -198,6 +224,7 @@ export const attendanceService = {
       memberId,
       reason: cleanReason,
     });
+    await notifyAttendanceResponse(eventId, memberId, 'excusa', cleanReason);
     notifyAttendanceChanged(eventId);
   },
 
@@ -238,6 +265,7 @@ export const attendanceService = {
     }, { onConflict: 'event_id,segment_id,member_id' });
     if (error) throw error;
     await auditService.log('CONFIRMACION_ASISTENCIA', 'attendance_responses', eventId, user, { memberId });
+    await notifyAttendanceResponse(eventId, memberId, 'confirmada');
     notifyAttendanceChanged(eventId);
   },
 

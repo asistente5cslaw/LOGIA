@@ -61,6 +61,9 @@ export function MinutesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<MinuteStatus | 'all'>('all');
   const [selectedMinute, setSelectedMinute] = useState<Minute | null>(null);
+  const [approvalMinute, setApprovalMinute] = useState<Minute | null>(null);
+  const [approvalEventId, setApprovalEventId] = useState('');
+  const [isApprovingMinute, setIsApprovingMinute] = useState(false);
   const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
   const [isLoadingPdf, setIsLoadingPdf] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -439,6 +442,11 @@ export function MinutesPage() {
   };
 
   const handleStatusChange = async (min: Minute, newStatus: MinuteStatus) => {
+    if (newStatus === 'aprobada' && min.status !== 'aprobada') {
+      setApprovalMinute(min);
+      setApprovalEventId('');
+      return;
+    }
     try {
       await minuteService.updateMinuteStatus(min.id, newStatus);
       if (min.status === 'borrador' && newStatus !== 'borrador') {
@@ -455,6 +463,56 @@ export function MinutesPage() {
       loadData();
     } catch {
       toast.error('Error al cambiar estado');
+    }
+  };
+
+  const approvalTenidaOptions: AppleSelectOption<string>[] = useMemo(() => (
+    [...events]
+      .filter((event) => event.eventCategory === 'tenida')
+      .sort((a, b) => b.startDate.localeCompare(a.startDate))
+      .map((event) => ({
+        value: event.id,
+        label: event.title,
+        description: formatDateSpanish(event.startDate),
+        icon: <AppleEmoji name="temple" size={16} />,
+      }))
+  ), [events]);
+
+  const handleConfirmApproval = async () => {
+    if (!approvalMinute || !approvalEventId) {
+      toast.error('Selecciona la tenida en la que fue aprobada el acta.');
+      return;
+    }
+    const approvalEvent = events.find((event) => event.id === approvalEventId);
+    if (!approvalEvent) {
+      toast.error('No se encontró la tenida seleccionada.');
+      return;
+    }
+    setIsApprovingMinute(true);
+    try {
+      await minuteService.approveMinute(approvalMinute.id, approvalEvent.id);
+      const approvedMinute = {
+        ...approvalMinute,
+        status: 'aprobada' as const,
+        approvalEventId: approvalEvent.id,
+        approvalEventTitle: approvalEvent.title,
+        approvalEventDate: approvalEvent.startDate,
+      };
+      setMinutes((current) => current.map((minute) => minute.id === approvedMinute.id ? approvedMinute : minute));
+      if (selectedMinute?.id === approvedMinute.id) setSelectedMinute(approvedMinute);
+      setApprovalMinute(null);
+      setApprovalEventId('');
+      try {
+        await pushNotificationService.notifyNewMinute(approvedMinute.title, approvedMinute.formatNumber, approvedMinute.degree);
+      } catch (notificationError) {
+        console.warn('El acta se aprobó, pero no se pudo enviar la notificación push:', notificationError);
+      }
+      toast.success('Acta aprobada y asociada a la tenida indicada.');
+      void loadData();
+    } catch {
+      toast.error('No se pudo aprobar el acta.');
+    } finally {
+      setIsApprovingMinute(false);
     }
   };
 
@@ -684,6 +742,16 @@ ${formDescription.trim()}${notes}`;
                   <span className="text-ink-muted text-[11px] block">Tenida / Convocatoria Asociada:</span>
                   <span className="font-semibold text-ink">{selectedMinute.eventTitle}</span>
                 </div>
+              </div>
+            )}
+
+            {selectedMinute.approvalEventTitle && (
+              <div className="rounded-xl border border-info/20 bg-info/5 p-3 text-xs">
+                <span className="text-ink-muted text-[11px] block">Aprobada en:</span>
+                <span className="font-semibold text-ink">{selectedMinute.approvalEventTitle}</span>
+                {selectedMinute.approvalEventDate && (
+                  <span className="ml-1 text-ink-secondary">({formatDateSpanish(selectedMinute.approvalEventDate)})</span>
+                )}
               </div>
             )}
 
@@ -958,6 +1026,58 @@ ${formDescription.trim()}${notes}`;
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(approvalMinute)}
+        onClose={() => {
+          if (!isApprovingMinute) {
+            setApprovalMinute(null);
+            setApprovalEventId('');
+          }
+        }}
+        title="¿En qué tenida fue aprobada?"
+        subtitle={approvalMinute ? `Acta No. ${approvalMinute.formatNumber}` : undefined}
+        maxWidth="sm"
+        footer={(
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setApprovalMinute(null);
+                setApprovalEventId('');
+              }}
+              disabled={isApprovingMinute}
+              className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-container disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmApproval()}
+              disabled={isApprovingMinute || !approvalEventId}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-pressed disabled:opacity-50"
+            >
+              {isApprovingMinute ? 'Guardando…' : 'Aprobar acta'}
+            </button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-ink-secondary">
+            Selecciona la tenida en la que el Taller aprobó esta acta. Esta información quedará guardada en el registro.
+          </p>
+          <AppleSelect<string>
+            label="Tenida de aprobación"
+            value={approvalEventId}
+            onChange={setApprovalEventId}
+            options={approvalTenidaOptions}
+            placeholder="Seleccionar tenida…"
+          />
+          {approvalTenidaOptions.length === 0 && (
+            <p className="text-xs text-destructive">No hay tenidas registradas para seleccionar.</p>
+          )}
+        </div>
       </Modal>
 
       {/* Modal Redactar Nueva Acta o Resolución */}

@@ -12,6 +12,15 @@ export const minuteService = {
     if (error) throw error;
   },
 
+  async approveMinute(id: string, approvalEventId: string): Promise<void> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { error } = await supabase.rpc('approve_minute_at_tenida', {
+      target_minute_id: id,
+      approval_event_id: approvalEventId,
+    });
+    if (error) throw error;
+  },
+
   async getAllMinutes(): Promise<Minute[]> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     {
@@ -38,6 +47,9 @@ export const minuteService = {
             visibilityMode: (d.visibility_mode || 'degree') as MinuteVisibilityMode,
             allowedRoleIds: (d.allowed_role_ids || []) as InstitutionalRoleCode[],
             status: d.status,
+            approvalEventId: d.approval_event_id || undefined,
+            approvalEventTitle: d.approval_event_title || undefined,
+            approvalEventDate: d.approval_event_date || undefined,
             eventId: d.event_id,
             eventTitle: d.event_title,
             segmentId: d.segment_id,

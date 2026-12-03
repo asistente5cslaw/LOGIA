@@ -227,6 +227,9 @@ export interface Minute {
   visibilityMode?: MinuteVisibilityMode;
   allowedRoleIds?: InstitutionalRoleCode[]; // Roles autorizados cuando visibilityMode es roles
   status: MinuteStatus;
+  approvalEventId?: string;
+  approvalEventTitle?: string;
+  approvalEventDate?: string;
   eventId?: string; // ID de la tenida / convocatoria asociada
   eventTitle?: string; // Título de la tenida asociada
   segmentId?: string; // Tramo de grado de la tenida asociada
@@ -275,6 +278,19 @@ export interface AttendanceRecord {
 export interface AttendancePercentage {
   percentage: number;
   recordedMeetings: number;
+}
+
+export interface BienGeneralMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  message: string;
+  attachmentPath?: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentSize?: number;
+  attachmentUrl?: string;
+  createdAt: string;
 }
 
 export interface VisitorAttendance {

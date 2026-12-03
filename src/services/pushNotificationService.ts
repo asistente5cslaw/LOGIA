@@ -6,7 +6,7 @@ export interface PushNotificationPayload {
   body: string;
   url?: string;
   tag?: string;
-  type?: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta';
+  type?: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia';
   recipientRoles?: string[];
   recipientEmails?: string[];
   subscriptionId?: string;
@@ -21,7 +21,7 @@ export interface LodgeNotificationItem {
   time: string;
   timestamp: number;
   read: boolean;
-  type: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta';
+  type: 'convocatoria' | 'trazado' | 'aviso' | 'nuevo_registro' | 'identidad_reenviada' | 'nueva_acta' | 'comentario_acta' | 'asistencia';
 }
 
 export interface PushSubscriber {
@@ -583,6 +583,26 @@ class PushNotificationService {
       tag: `identidad-reenviada-${email.toLowerCase()}`,
       type: 'identidad_reenviada',
       recipientRoles: ['sec', 'adm', 'vm'],
+    });
+  }
+
+  /** Notifica a Administrador, Secretario y Venerable Maestro una respuesta de asistencia. */
+  public async notifyAttendanceResponse(
+    memberName: string,
+    eventTitle: string,
+    response: 'confirmada' | 'excusa',
+    reason?: string,
+  ): Promise<{ sent: number; removed: number }> {
+    const isExcuse = response === 'excusa';
+    return this.sendPushToAll({
+      title: isExcuse ? 'Nueva excusa de asistencia' : 'Nueva confirmación de asistencia',
+      body: isExcuse
+        ? `${memberName} presentó una excusa para ${eventTitle}.${reason ? ` Motivo: ${reason}` : ''}`
+        : `${memberName} confirmó su asistencia a ${eventTitle}.`,
+      url: '/app/asistencia',
+      tag: `asistencia-${response}-${Date.now()}`,
+      type: 'asistencia',
+      recipientRoles: ['adm', 'sec', 'vm'],
     });
   }
 

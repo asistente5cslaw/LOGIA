@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Settings,
   Bell,
+  MessageCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -30,6 +31,7 @@ const desktopNavItems = [
   { to: '/app/calendario', label: 'Calendario', icon: CalendarDays, end: false },
   { to: '/app/actas', label: 'Comunicaciones', icon: FileText, end: false },
   { to: '/app/asistencia', label: 'Asistencia', icon: CheckSquare, end: false },
+  { to: '/app/bien-general', label: 'Bien General', icon: MessageCircle, end: false },
   { to: '/app/miembros', label: 'Miembros', icon: Users, end: false },
 ];
 
@@ -38,6 +40,7 @@ const mobileNavItems = [
   { to: '/app/calendario', label: 'Calendario', icon: CalendarDays, end: false },
   { to: '/app/actas', label: 'Comunicaciones', icon: FileText, end: false },
   { to: '/app/asistencia', label: 'Asistencia', icon: CheckSquare, end: false },
+  { to: '/app/bien-general', label: 'Bien General', icon: MessageCircle, end: false },
   { to: '/app/miembros', label: 'Miembros', icon: Users, end: false },
 ];
 
@@ -132,6 +135,7 @@ export function AppLayout() {
       'minute_access', 'minute_corrections', 'minute_reads', 'attendance',
       'attendance_visitors', 'official_visit_checklist', 'lodge_settings',
       'invitations', 'push_subscriptions',
+      'bien_general_messages',
     ];
     const channel = supabase.channel('logia-system-realtime');
 
