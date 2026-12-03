@@ -79,7 +79,7 @@ export function AppLayout() {
   const visibleMobileNavItems = isIdentityRestricted
     ? mobileNavItems.filter((item) => item.to === '/app')
     : mobileNavItems;
-  const mobilePrimaryPaths = new Set(['/app', '/app/calendario', '/app/actas', '/app/asistencia']);
+  const mobilePrimaryPaths = new Set(['/app', '/app/calendario', '/app/actas', '/app/bien-general']);
   const mobilePrimaryNavItems = visibleMobileNavItems.filter((item) => mobilePrimaryPaths.has(item.to));
   const mobileMoreNavItems = visibleMobileNavItems.filter((item) => !mobilePrimaryPaths.has(item.to));
   // Ajustes pertenece al cargo Administrador, no a un correo personal fijo.
