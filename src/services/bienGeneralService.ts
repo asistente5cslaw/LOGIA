@@ -76,6 +76,12 @@ export const bienGeneralService = {
     }).select('*').single();
     if (error) {
       if (attachmentPath) await supabase.storage.from(BUCKET).remove([attachmentPath]);
+      if (error.message?.includes('ANTI_SPAM_RATE_LIMIT')) {
+        throw new Error('Anti-spam: espera un momento antes de enviar más mensajes.');
+      }
+      if (error.message?.includes('ANTI_SPAM_DUPLICATE')) {
+        throw new Error('Ese mensaje ya fue enviado recientemente.');
+      }
       throw error;
     }
 

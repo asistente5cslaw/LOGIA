@@ -34,7 +34,7 @@ Deno.serve(async (request) => {
     if (rateError) throw rateError;
     if (!rateAllowed) return response({ error: 'Límite temporal alcanzado. Intenta nuevamente más tarde.' }, 429, headers);
 
-    const { data: profile } = await admin.from('profiles').select('technical_role, role_id, access_disabled').eq('id', user.id).maybeSingle();
+    const { data: profile } = await admin.from('profiles').select('technical_role, role_id, identity_verified, access_disabled').eq('id', user.id).maybeSingle();
     if (profile?.access_disabled) return response({ error: 'Cuenta deshabilitada' }, 403);
     const rawBody = await request.text();
     if (rawBody.length > 32_000) return response({ error: 'Solicitud demasiado grande' }, 413, headers);
@@ -53,7 +53,14 @@ Deno.serve(async (request) => {
     const isAttendanceNotice = requestPayload.type === 'asistencia';
     const isBienGeneralNotice = requestPayload.type === 'bien_general';
     const elevated = Boolean(profile && !profile.access_disabled && (['admin', 'secretary'].includes(profile.technical_role) || profile.role_id === 'vm' || profile.role_id === 'sec'));
-    const selfServiceNotice = Boolean(profile && !profile.access_disabled && profile.technical_role === 'member' && (isNewRegistrationNotice || isIdentityResubmission || isMinuteCorrectionNotice || isAttendanceNotice || isBienGeneralNotice));
+    const selfServiceNotice = Boolean(
+      profile
+      && !profile.access_disabled
+      && (
+        (profile.technical_role === 'member' && (isNewRegistrationNotice || isIdentityResubmission || isMinuteCorrectionNotice || isAttendanceNotice))
+        || (isBienGeneralNotice && profile.identity_verified === true)
+      )
+    );
     if (!elevated && !selfServiceNotice) return response({ error: 'No autorizado' }, 403, headers);
 
     webpush.setVapidDetails(
