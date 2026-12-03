@@ -529,7 +529,6 @@ export function CalendarPage() {
   };
 
   const openConvocation = (ev: LodgeEvent) => {
-    if (ev.status === 'celebrada') return;
     setConvocationEvent(ev);
     setConvocationPdfFile(null);
     setConvocationPdfViewerUrl(null);
@@ -1052,12 +1051,12 @@ export function CalendarPage() {
                             <CalendarPlus className="h-3.5 w-3.5" /> Google Calendar
                           </a>
                         )}
-                        {canManageEvents && ev.status !== 'celebrada' && (
+                        {canManageEvents && (
                           <button
                             onClick={() => openConvocation(ev)}
                             className="flex items-center gap-1 rounded bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                           >
-                            <Send className="h-3.5 w-3.5" /> Convocatoria
+                            <Send className="h-3.5 w-3.5" /> {ev.status === 'celebrada' ? 'Cargar PDF' : 'Convocatoria'}
                           </button>
                         )}
                         {ev.convocationPdfUrl && (
@@ -1217,7 +1216,7 @@ export function CalendarPage() {
                         <span>Google Calendar</span>
                       </a>
                     )}
-                    {canManageEvents && ev.status !== 'celebrada' && (
+                    {canManageEvents && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1227,7 +1226,7 @@ export function CalendarPage() {
                         className="flex flex-row items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer"
                       >
                         <Send className="h-3.5 w-3.5 shrink-0" />
-                        <span>Convocatoria</span>
+                        <span>{ev.status === 'celebrada' ? 'Cargar PDF' : 'Convocatoria'}</span>
                       </button>
                     )}
                     {ev.convocationPdfUrl && (
