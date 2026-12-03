@@ -3,6 +3,15 @@ import type { BienGeneralMessage } from '@/types';
 
 const BUCKET = 'bien-general-attachments';
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
+const LAST_READ_KEY_PREFIX = 'bien_general_last_read:';
+
+export function getBienGeneralLastReadAt(userId: string): string | null {
+  return localStorage.getItem(`${LAST_READ_KEY_PREFIX}${userId}`);
+}
+
+export function markBienGeneralAsRead(userId: string): void {
+  localStorage.setItem(`${LAST_READ_KEY_PREFIX}${userId}`, new Date().toISOString());
+}
 
 function mapMessage(row: Record<string, unknown>, attachmentUrl?: string): BienGeneralMessage {
   return {
@@ -21,6 +30,19 @@ function mapMessage(row: Record<string, unknown>, attachmentUrl?: string): BienG
 }
 
 export const bienGeneralService = {
+  async getUnreadCount(userId: string): Promise<number> {
+    if (!isSupabaseConfigured()) return 0;
+    let query = supabase
+      .from('bien_general_messages')
+      .select('id', { count: 'exact', head: true })
+      .neq('sender_id', userId);
+    const lastReadAt = getBienGeneralLastReadAt(userId);
+    if (lastReadAt) query = query.gt('created_at', lastReadAt);
+    const { count, error } = await query;
+    if (error) throw error;
+    return count || 0;
+  },
+
   async getMessages(): Promise<BienGeneralMessage[]> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     const { data, error } = await supabase

@@ -26,6 +26,7 @@ import { PhoneCaptureModal } from '@/components/shared/PhoneCaptureModal';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { pushNotificationService } from '@/services/pushNotificationService';
 import { DATA_CHANGED_EVENT } from '@/hooks/useRealtimeRefresh';
+import { bienGeneralService } from '@/services/bienGeneralService';
 
 const desktopNavItems = [
   { to: '/app', label: 'Inicio', icon: Home, end: true },
@@ -51,6 +52,7 @@ export function AppLayout() {
   const { user, logout, userRoleName } = useAuth();
   const { showConfirm } = useAppleDialog();
   const navigate = useNavigate();
+  const [unreadBienGeneralCount, setUnreadBienGeneralCount] = useState(0);
 
   const [isIconModalOpen, setIsIconModalOpen] = useState(false);
   const [isInstalled, setIsInstalled] = useState(() => {
@@ -79,6 +81,25 @@ export function AppLayout() {
   const canAccessSettings = user?.profile?.roleId === 'adm';
   const canAccessNotifications = user?.profile?.roleId === 'sec'
     || user?.profile?.technicalRole === 'secretary';
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const refreshUnreadCount = () => {
+      void bienGeneralService.getUnreadCount(user.id).then(setUnreadBienGeneralCount).catch(() => undefined);
+    };
+    const handleDataChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ table?: string }>).detail;
+      if (detail?.table === 'bien_general_messages') refreshUnreadCount();
+    };
+    const handleMarkedRead = () => setUnreadBienGeneralCount(0);
+    refreshUnreadCount();
+    window.addEventListener(DATA_CHANGED_EVENT, handleDataChanged);
+    window.addEventListener('bien-general-marked-read', handleMarkedRead);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, handleDataChanged);
+      window.removeEventListener('bien-general-marked-read', handleMarkedRead);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (sessionStorage.getItem('reopen_icon_selector') === 'true') {
@@ -237,7 +258,7 @@ export function AppLayout() {
               title={isCollapsed ? label : undefined}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-[44px] items-center rounded-xl text-sm font-medium transition-colors',
+                  'relative flex min-h-[44px] items-center rounded-xl text-sm font-medium transition-colors',
                   isCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-sm'
@@ -247,6 +268,11 @@ export function AppLayout() {
             >
               <Icon className="h-5 w-5 shrink-0" />
               {!isCollapsed && <span className="truncate">{label}</span>}
+              {to === '/app/bien-general' && unreadBienGeneralCount > 0 && (
+                <span className={cn('ml-auto flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white', isCollapsed && 'absolute right-1 top-1')}>
+                  {unreadBienGeneralCount > 99 ? '99+' : unreadBienGeneralCount}
+                </span>
+              )}
             </NavLink>
           ))}
 
@@ -428,13 +454,18 @@ export function AppLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors',
+                'relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors',
                 isActive ? 'text-primary font-semibold' : 'text-ink-muted hover:text-ink-secondary'
               )
             }
           >
             <Icon className="h-5 w-5" />
             <span className="truncate max-w-[56px]">{label}</span>
+            {to === '/app/bien-general' && unreadBienGeneralCount > 0 && (
+              <span className="absolute right-1/2 top-1 flex min-w-4 -translate-x-1/2 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-[9px] font-bold leading-none text-white">
+                {unreadBienGeneralCount > 99 ? '99+' : unreadBienGeneralCount}
+              </span>
+            )}
           </NavLink>
         ))}
         {canAccessSettings && (

@@ -3,7 +3,7 @@ import { Check, Download, Edit3, FileText, Image, Paperclip, Send, Trash2, X } f
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { PdfPageViewer } from '@/components/shared/PdfPageViewer';
-import { bienGeneralService } from '@/services/bienGeneralService';
+import { bienGeneralService, markBienGeneralAsRead } from '@/services/bienGeneralService';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import type { BienGeneralMessage } from '@/types';
@@ -82,7 +82,13 @@ export function BienGeneralPage() {
     }
   };
 
-  useEffect(() => { void loadMessages(); }, []);
+  useEffect(() => {
+    if (user?.id) {
+      markBienGeneralAsRead(user.id);
+      window.dispatchEvent(new Event('bien-general-marked-read'));
+    }
+    void loadMessages();
+  }, [user?.id]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
@@ -96,7 +102,13 @@ export function BienGeneralPage() {
   useEffect(() => {
     if (!isSupabaseConfigured()) return undefined;
     const channel = supabase.channel('bien-general-chat')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bien_general_messages' }, () => {
+        if (user?.id) {
+          markBienGeneralAsRead(user.id);
+          window.dispatchEvent(new Event('bien-general-marked-read'));
+        }
+        void loadMessages();
+      })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'bien_general_messages' }, () => { void loadMessages(); });
     channel.subscribe();
