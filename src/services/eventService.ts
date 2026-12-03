@@ -437,4 +437,24 @@ export const eventService = {
       }
     return [];
   },
+
+  async resolveConflict(
+    conflictId: string,
+    user: { id?: string; email?: string; name?: string },
+    justification: string
+  ): Promise<void> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    if (!user.id) throw new Error('No se pudo identificar al usuario que resuelve el conflicto.');
+    const { error } = await supabase
+      .from('event_conflicts')
+      .update({
+        resolved: true,
+        resolved_by: user.id,
+        resolved_at: new Date().toISOString(),
+        justification,
+      })
+      .eq('id', conflictId);
+    if (error) throw error;
+    await auditService.log('RESOLVER_CONFLICTO_EVENTO', 'event_conflicts', conflictId, user, { justification });
+  },
 };

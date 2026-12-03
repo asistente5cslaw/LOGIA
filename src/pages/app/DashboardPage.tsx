@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppleDialog } from '@/components/shared/AppleDialog';
 import { memberService } from '@/services/memberService';
 import { eventService } from '@/services/eventService';
 import { attendanceService } from '@/services/attendanceService';
@@ -26,7 +27,8 @@ import {
 } from '@/domain/dashboardStats';
 
 export function DashboardPage() {
-  const { user, userRoleName } = useAuth();
+  const { user, userRoleName, hasPermission } = useAuth();
+  const { showConfirm } = useAppleDialog();
   const [events, setEvents] = useState<LodgeEvent[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [conflicts, setConflicts] = useState<EventConflict[]>([]);
@@ -36,6 +38,7 @@ export function DashboardPage() {
   const [homeExcuseSaved, setHomeExcuseSaved] = useState(false);
   const [savingHomeAttendance, setSavingHomeAttendance] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const canResolveConflicts = hasPermission('manage_events');
   const loadDashboardData = useCallback(async () => {
     try {
       const [membersResult, eventsResult, conflictsResult] = await Promise.allSettled([
@@ -119,6 +122,28 @@ export function DashboardPage() {
   useRealtimeRefresh(() => {
     void loadDashboardData();
   });
+
+  const handleResolveConflict = async (conflict: EventConflict) => {
+    const confirmed = await showConfirm({
+      title: 'Descartar alerta de conflicto',
+      message: '¿Confirmas que estas actividades no representan un conflicto? La alerta se ocultará y quedará registrada.',
+      confirmText: 'Descartar alerta',
+      cancelText: 'Cancelar',
+      type: 'warning',
+    });
+    if (!confirmed) return;
+    try {
+      await eventService.resolveConflict(
+        conflict.id,
+        { id: user?.id, email: user?.email, name: user?.displayName },
+        'Descartado por Secretaría: las actividades pertenecen a cuerpos o grupos distintos.'
+      );
+      toast.success('Alerta de conflicto descartada.');
+      await loadDashboardData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo descartar la alerta.');
+    }
+  };
 
   const today = getLocalIsoDate();
   const dashboardStats = calculateDashboardStats(members, events, today);
@@ -229,8 +254,24 @@ export function DashboardPage() {
                 Alerta de Calendario: {conflicts.length} conflicto(s) de tenidas detectado(s)
               </h3>
               <p className="mt-1 text-xs text-ink-secondary">
-                Hay eventos que coinciden en fecha y hora en el templo.
+                Hay eventos que coinciden en fecha y hora. Secretaría puede descartar la alerta cuando pertenecen a cuerpos o grupos distintos.
               </p>
+              {canResolveConflicts && (
+                <div className="mt-3 space-y-2">
+                  {conflicts.map((conflict) => (
+                    <div key={conflict.id} className="flex flex-col gap-2 rounded-xl border border-destructive/15 bg-white/60 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-ink-secondary">Coincidencia detectada en el calendario</p>
+                      <button
+                        type="button"
+                        onClick={() => void handleResolveConflict(conflict)}
+                        className="self-start rounded-lg border border-destructive/25 px-2.5 py-1.5 text-[11px] font-semibold text-destructive hover:bg-destructive/10 sm:self-auto"
+                      >
+                        No es conflicto
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mt-2">
                 <Link
                   to="/app/calendario"
