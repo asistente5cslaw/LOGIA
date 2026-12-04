@@ -99,9 +99,14 @@ export function AttendancePage() {
         memberService.getAllMembers(false),
         attendanceService.getAttendanceHistory(),
       ]);
-      // La asistencia también aplica a reuniones informales y actividades de
-      // otros cuerpos masónicos; solo se excluyen las actividades canceladas.
-      const attendanceEvents = evList.filter((e) => e.status !== 'cancelada');
+      // El registro oficial de asistencia de esta sección corresponde
+      // únicamente a las tenidas de Logia UF21. Las actividades de otros
+      // cuerpos y reuniones de Maestros no deben aparecer aquí.
+      const attendanceEvents = evList.filter((e) => (
+        e.status !== 'cancelada'
+        && e.bodyId === 'uf21'
+        && e.eventCategory === 'tenida'
+      ));
       setMeetings(attendanceEvents);
       setMembers(memList);
       setAttendanceHistory(history);
