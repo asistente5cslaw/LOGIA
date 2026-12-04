@@ -17,6 +17,7 @@ function buildVapidKey() {
 const allowedOrigin = Deno.env.get('APP_ORIGIN') || 'https://logia-xi.vercel.app';
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin || origin === allowedOrigin) return true;
+  if (origin === 'https://logia-xi.vercel.app') return true;
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
 }
 
@@ -282,8 +283,9 @@ Deno.serve(async (request) => {
       }
     }
     return response({ sent, failed, attempted: (subscriptions || []).length, removed, recipients: notificationRecipientIds.length }, 200, headers);
-  } catch {
-    return response({ error: 'No se pudo procesar la notificación' }, 500, headers);
+  } catch (error) {
+    console.error('send-push-notification failed', error);
+    return response({ error: error instanceof Error ? error.message : 'No se pudo procesar la notificación' }, 500, headers);
   }
 });
 

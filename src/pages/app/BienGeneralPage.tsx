@@ -85,7 +85,7 @@ export function BienGeneralPage() {
 
   useEffect(() => {
     if (user?.id) {
-      markBienGeneralAsRead(user.id);
+      void markBienGeneralAsRead(user.id).catch(() => undefined);
       window.dispatchEvent(new Event('bien-general-marked-read'));
     }
     void loadMessages();
@@ -105,7 +105,7 @@ export function BienGeneralPage() {
     const channel = supabase.channel('bien-general-chat')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bien_general_messages' }, () => {
         if (user?.id) {
-          markBienGeneralAsRead(user.id);
+          void markBienGeneralAsRead(user.id).catch(() => undefined);
           window.dispatchEvent(new Event('bien-general-marked-read'));
         }
         void loadMessages();

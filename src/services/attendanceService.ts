@@ -175,6 +175,26 @@ export const attendanceService = {
     notifyAttendanceChanged(eventId);
   },
 
+  async copyAttendanceToEvent(
+    sourceEventId: string,
+    sourceSegmentId: string,
+    targetEventId: string,
+    targetSegmentId: string,
+    user: { id?: string; email?: string },
+  ): Promise<number> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const source = await this.getAttendanceForEvent(sourceEventId, sourceSegmentId, { canViewExcuseReasons: true });
+    const records = source.map((record) => ({
+      memberId: record.memberId,
+      status: record.status,
+      excuseReason: record.excuseReason,
+    }));
+    if (records.length > 0) {
+      await this.saveAttendanceBatch(targetEventId, targetSegmentId, records, user);
+    }
+    return records.length;
+  },
+
   async saveMemberExcuse(
     eventId: string,
     segmentId: string,

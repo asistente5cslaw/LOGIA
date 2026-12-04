@@ -9,8 +9,16 @@ export function getBienGeneralLastReadAt(userId: string): string | null {
   return localStorage.getItem(`${LAST_READ_KEY_PREFIX}${userId}`);
 }
 
-export function markBienGeneralAsRead(userId: string): void {
-  localStorage.setItem(`${LAST_READ_KEY_PREFIX}${userId}`, new Date().toISOString());
+export async function markBienGeneralAsRead(userId: string): Promise<void> {
+  const lastReadAt = new Date().toISOString();
+  localStorage.setItem(`${LAST_READ_KEY_PREFIX}${userId}`, lastReadAt);
+  if (!isSupabaseConfigured()) return;
+  const { error } = await supabase.from('bien_general_reads').upsert({
+    user_id: userId,
+    last_read_at: lastReadAt,
+    updated_at: lastReadAt,
+  }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 function mapMessage(row: Record<string, unknown>, attachmentUrl?: string): BienGeneralMessage {
@@ -39,7 +47,12 @@ export const bienGeneralService = {
       .from('bien_general_messages')
       .select('id', { count: 'exact', head: true })
       .neq('sender_id', userId);
-    const lastReadAt = getBienGeneralLastReadAt(userId);
+    const { data: readState } = await supabase
+      .from('bien_general_reads')
+      .select('last_read_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    const lastReadAt = readState?.last_read_at || getBienGeneralLastReadAt(userId);
     if (lastReadAt) query = query.gt('created_at', lastReadAt);
     const { count, error } = await query;
     if (error) throw error;

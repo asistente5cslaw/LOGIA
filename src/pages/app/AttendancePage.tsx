@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Edit,
   Trash2,
+  Download,
 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { AppleSelect } from '@/components/shared/AppleSelect';
@@ -67,6 +68,7 @@ export function AttendancePage() {
   const [showAttendancePercentagesModal, setShowAttendancePercentagesModal] = useState(false);
   const [showOwnAttendanceDetailModal, setShowOwnAttendanceDetailModal] = useState(false);
   const [dayEventChoices, setDayEventChoices] = useState<LodgeEvent[]>([]);
+  const [copyingAttendance, setCopyingAttendance] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Modal para registrar un visitante únicamente en la actividad actual.
@@ -258,37 +260,58 @@ export function AttendancePage() {
     return meetings.find((m) => m.id === selectedEventId);
   }, [meetings, selectedEventId]);
 
+  const sameDayMeetings = useMemo(() => (
+    selectedEvent
+      ? meetings.filter((event) => event.id !== selectedEvent.id && event.startDate === selectedEvent.startDate)
+      : []
+  ), [meetings, selectedEvent]);
+
+  const copyAttendanceToSameDay = useCallback(async () => {
+    const target = sameDayMeetings[0];
+    if (!selectedEvent || !selectedSegmentId || !target || copyingAttendance) return;
+    const targetSegment = target.degreeSegments?.find((segment) => segment.degree === selectedEvent.degreeSegments?.find((item) => item.id === selectedSegmentId)?.degree)
+      || target.degreeSegments?.[0];
+    if (!targetSegment) {
+      toast.error('La otra tenida no tiene un tramo de asistencia compatible.');
+      return;
+    }
+    setCopyingAttendance(true);
+    try {
+      const count = await attendanceService.copyAttendanceToEvent(selectedEvent.id, selectedSegmentId, target.id, targetSegment.id, { id: user?.id, email: user?.email });
+      toast.success(`Asistencia aplicada a ${target.title} (${count} registros).`);
+      window.dispatchEvent(new CustomEvent('logia:data-changed', { detail: { table: 'attendance', event: 'CHANGE', eventId: target.id } }));
+    } catch {
+      toast.error('No se pudo aplicar la asistencia a la otra tenida.');
+    } finally {
+      setCopyingAttendance(false);
+    }
+  }, [copyingAttendance, sameDayMeetings, selectedEvent, selectedSegmentId, user?.email, user?.id]);
+
   const attendancePercentages = useMemo<Record<string, AttendancePercentage>>(() => {
-    const completedMeetingIds = new Set(
-      meetings
-        .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
-        .map((event) => event.id)
-    );
-    const memberMeetings = new Map<string, Map<string, AttendanceStatus>>();
+    const completedMeetings = meetings
+      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const statusByMember = new Map<string, Map<string, AttendanceStatus>>();
 
     attendanceHistory.forEach((record) => {
-      if (!completedMeetingIds.has(record.eventId)) return;
-      const meetingsForMember = memberMeetings.get(record.memberId) || new Map<string, AttendanceStatus>();
+      if (!completedMeetings.some((event) => event.id === record.eventId)) return;
+      const meetingsForMember = statusByMember.get(record.memberId) || new Map<string, AttendanceStatus>();
       const previousStatus = meetingsForMember.get(record.eventId);
       if (!previousStatus || record.status === 'presente') {
         meetingsForMember.set(record.eventId, record.status);
       }
-      memberMeetings.set(record.memberId, meetingsForMember);
+      statusByMember.set(record.memberId, meetingsForMember);
     });
 
-    const percentages = Object.fromEntries(
-      members.map((member) => [member.id, { percentage: 0, recordedMeetings: 0 }])
-    );
-    Object.assign(percentages, Object.fromEntries(
-      [...memberMeetings.entries()].map(([memberId, records]) => {
-        const present = [...records.values()].filter((status) => status === 'presente').length;
-        return [memberId, {
-          percentage: records.size > 0 ? Math.round((present / records.size) * 100) : 0,
-          recordedMeetings: records.size,
-        }];
-      })
-    ));
-    return percentages;
+    return Object.fromEntries(members.map((member) => {
+      const eligibleMeetings = completedMeetings.filter((event) => event.startDate >= member.joinedAt);
+      const records = statusByMember.get(member.id) || new Map<string, AttendanceStatus>();
+      const present = eligibleMeetings.filter((event) => records.get(event.id) === 'presente').length;
+      return [member.id, {
+        percentage: eligibleMeetings.length > 0 ? Math.round((present / eligibleMeetings.length) * 100) : 0,
+        recordedMeetings: eligibleMeetings.length,
+      }];
+    }));
   }, [attendanceHistory, meetings, members]);
 
   const ownMember = useMemo(
@@ -296,10 +319,42 @@ export function AttendancePage() {
     [isOwnMember, members]
   );
   const ownAttendancePercentage = ownMember ? attendancePercentages[ownMember.id] : undefined;
+  const exportAttendanceCsv = useCallback(() => {
+    const completedMeetings = meetings
+      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const statusByMember = new Map<string, Map<string, AttendanceStatus>>();
+    attendanceHistory.forEach((record) => {
+      const records = statusByMember.get(record.memberId) || new Map<string, AttendanceStatus>();
+      if (!records.has(record.eventId) || record.status === 'presente') records.set(record.eventId, record.status);
+      statusByMember.set(record.memberId, records);
+    });
+    const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+    const header = ['N°', 'Nombre', 'Grado', 'ASIST.', 'CONV.', '%', ...completedMeetings.map((event) => `TENIDA No. ${event.title} - ${event.startDate}`)];
+    const rows = members.map((member, index) => {
+      const eligible = completedMeetings.filter((event) => event.startDate >= member.joinedAt);
+      const records = statusByMember.get(member.id) || new Map<string, AttendanceStatus>();
+      const present = eligible.filter((event) => records.get(event.id) === 'presente').length;
+      const cells = completedMeetings.map((event) => {
+        if (event.startDate < member.joinedAt) return '';
+        return records.get(event.id) === 'presente' ? '1' : records.get(event.id) === 'excusa' ? 'E' : '';
+      });
+      return [index + 1, `${member.firstName} ${member.lastName}`.trim(), member.degree || '', present, eligible.length, eligible.length ? `${Math.round((present / eligible.length) * 100)}%` : '0%', ...cells];
+    });
+    const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(';')).join('\r\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `cuadro-asistencia-uf21-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success('Cuadro de asistencia exportado.');
+  }, [attendanceHistory, meetings, members]);
   const ownAttendanceDetails = useMemo(() => {
     if (!ownMember) return [];
     const completedMeetings = meetings
-      .filter((event) => event.status === 'celebrada')
+      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
       .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
     const statusByEvent = new Map<string, AttendanceStatus>();
     attendanceHistory.forEach((record) => {
@@ -307,7 +362,7 @@ export function AttendancePage() {
       const previous = statusByEvent.get(record.eventId);
       if (!previous || record.status === 'presente') statusByEvent.set(record.eventId, record.status);
     });
-    return completedMeetings.map((event) => ({
+    return completedMeetings.filter((event) => event.startDate >= ownMember.joinedAt).map((event) => ({
       event,
       status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus,
     }));
@@ -714,6 +769,17 @@ export function AttendancePage() {
                 <span className="whitespace-nowrap">{isSaving ? 'Guardando…' : isEditingSavedAttendance ? 'Guardar cambios' : 'Guardar lista'}</span>
               </button>
             )}
+            {sameDayMeetings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void copyAttendanceToSameDay()}
+                disabled={copyingAttendance}
+                className="flex-1 sm:flex-initial min-h-[40px] rounded-xl border border-primary/25 bg-primary/[0.04] px-3 text-xs font-semibold text-primary hover:bg-primary/[0.08] disabled:opacity-60"
+                title={`Aplicar a ${sameDayMeetings[0].title}`}
+              >
+                {copyingAttendance ? 'Aplicando…' : 'Aplicar a otra tenida del día'}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -731,6 +797,14 @@ export function AttendancePage() {
               className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-pressed"
             >
               Ver porcentajes · {members.length}
+            </button>
+            <button
+              type="button"
+              onClick={exportAttendanceCsv}
+              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-primary/25 bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.05]"
+            >
+              <Download className="h-4 w-4" />
+              Exportar cuadro CSV
             </button>
           </div>
         </section>
