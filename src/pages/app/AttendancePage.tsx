@@ -33,6 +33,7 @@ import { getLocalIsoDate } from '@/domain/dashboardStats';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { ErrorState } from '@/components/shared/ErrorState';
+import { cn } from '@/lib/utils';
 
 export function AttendancePage() {
   const navigate = useNavigate();
@@ -64,6 +65,7 @@ export function AttendancePage() {
   });
   const [showAttendanceCalendar, setShowAttendanceCalendar] = useState(false);
   const [showAttendancePercentagesModal, setShowAttendancePercentagesModal] = useState(false);
+  const [showOwnAttendanceDetailModal, setShowOwnAttendanceDetailModal] = useState(false);
   const [dayEventChoices, setDayEventChoices] = useState<LodgeEvent[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -294,6 +296,22 @@ export function AttendancePage() {
     [isOwnMember, members]
   );
   const ownAttendancePercentage = ownMember ? attendancePercentages[ownMember.id] : undefined;
+  const ownAttendanceDetails = useMemo(() => {
+    if (!ownMember) return [];
+    const completedMeetings = meetings
+      .filter((event) => event.status === 'celebrada')
+      .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
+    const statusByEvent = new Map<string, AttendanceStatus>();
+    attendanceHistory.forEach((record) => {
+      if (record.memberId !== ownMember.id) return;
+      const previous = statusByEvent.get(record.eventId);
+      if (!previous || record.status === 'presente') statusByEvent.set(record.eventId, record.status);
+    });
+    return completedMeetings.map((event) => ({
+      event,
+      status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus,
+    }));
+  }, [attendanceHistory, meetings, ownMember]);
 
   const memberMeetingCards = useMemo(() => {
     const today = getLocalIsoDate();
@@ -642,7 +660,12 @@ export function AttendancePage() {
         />
 
         {ownAttendancePercentage && (
-          <div className="w-full rounded-2xl border border-primary/15 bg-primary/[0.04] px-4 py-3 sm:min-w-[260px] sm:max-w-[340px]">
+          <button
+            type="button"
+            onClick={() => setShowOwnAttendanceDetailModal(true)}
+            className="w-full rounded-2xl border border-primary/15 bg-primary/[0.04] px-4 py-3 text-left transition-colors hover:border-primary/35 hover:bg-primary/[0.08] sm:min-w-[260px] sm:max-w-[340px]"
+            aria-label="Ver detalle de mi asistencia a tenidas UF21"
+          >
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-semibold text-ink-secondary">Mi asistencia a tenidas UF21</span>
               <span className="text-lg font-bold text-primary">{ownAttendancePercentage.percentage}%</span>
@@ -658,7 +681,8 @@ export function AttendancePage() {
                 ? `Basado en ${ownAttendancePercentage.recordedMeetings} tenida${ownAttendancePercentage.recordedMeetings === 1 ? '' : 's'} UF21 celebrada${ownAttendancePercentage.recordedMeetings === 1 ? '' : 's'}.`
                 : 'Aún no hay tenidas UF21 celebradas registradas.'}
             </p>
-          </div>
+            <p className="mt-2 text-[11px] font-semibold text-primary">Ver tenidas presentes y ausentes →</p>
+          </button>
         )}
 
         {canManageAttendance && selectedEventId && (
@@ -890,6 +914,49 @@ export function AttendancePage() {
                 </span>
               </span>
             </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={showOwnAttendanceDetailModal}
+        onClose={() => setShowOwnAttendanceDetailModal(false)}
+        title="Mi asistencia a tenidas UF21"
+        subtitle="Detalle de las tenidas celebradas y su registro oficial."
+        maxWidth="lg"
+      >
+        <div className="mb-3 flex items-center justify-between rounded-xl bg-primary/[0.05] px-3 py-2.5">
+          <span className="text-xs text-ink-secondary">Porcentaje de asistencia</span>
+          <span className="text-lg font-bold text-primary">{ownAttendancePercentage?.percentage || 0}%</span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(['presente', 'ausente', 'excusa'] as const).map((status) => {
+            const count = ownAttendanceDetails.filter((item) => item.status === status).length;
+            const label = status === 'presente' ? 'Presentes' : status === 'ausente' ? 'Ausentes' : 'Excusas';
+            return (
+              <div key={status} className="rounded-xl border border-border bg-surface px-3 py-2 text-center">
+                <p className="text-[11px] text-ink-muted">{label}</p>
+                <p className="mt-0.5 text-lg font-bold text-ink">{count}</p>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+          {ownAttendanceDetails.length === 0 ? (
+            <p className="py-8 text-center text-xs text-ink-muted">Aún no hay tenidas UF21 celebradas registradas.</p>
+          ) : ownAttendanceDetails.map(({ event, status }) => (
+            <div key={event.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-ink">{event.title}</p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">{formatDateSpanish(event.startDate)}{event.startTime ? ` · ${formatTime12(event.startTime)}` : ''}</p>
+              </div>
+              <span className={cn(
+                'shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase',
+                status === 'presente' ? 'bg-success/15 text-success' : status === 'excusa' ? 'bg-amber-100 text-amber-800' : 'bg-destructive/10 text-destructive'
+              )}>
+                {status === 'presente' ? 'Presente' : status === 'excusa' ? 'Excusa' : 'Ausente'}
+              </span>
+            </div>
           ))}
         </div>
       </Modal>
