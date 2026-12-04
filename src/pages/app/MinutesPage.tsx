@@ -252,7 +252,12 @@ export function MinutesPage() {
     setFormEventTitle(minute.eventTitle || '');
     setFormDocumentType(minute.documentType || 'tenida');
     setFormYear(minute.year);
-    setFormNumber(String(minute.number));
+    const legacyYearSuffix = `-${minute.year}`;
+    setFormNumber(
+      minute.formatNumber.endsWith(legacyYearSuffix)
+        ? minute.formatNumber.slice(0, -legacyYearSuffix.length).replace(/^0+(?=\d)/, '')
+        : minute.formatNumber
+    );
     setFormTitle(minute.title);
     setFormDescription(minute.description);
     setFormMeetingDate(minute.meetingDate);
@@ -285,9 +290,10 @@ export function MinutesPage() {
 
   const handleSaveMinute = async (e: React.FormEvent) => {
     e.preventDefault();
-    const manualNumber = Number(formNumber);
-    if (!Number.isInteger(manualNumber) || manualNumber < 1) {
-      toast.error('El Secretario debe colocar un número de acta válido.');
+    const manualCode = formNumber.trim();
+    const manualNumber = Number(manualCode.split('-')[0]);
+    if (!/^\d+(?:-\d+)*$/.test(manualCode) || !Number.isInteger(manualNumber) || manualNumber < 1) {
+      toast.error('Coloca un número válido, por ejemplo 12, 12-1 o 12-2.');
       return;
     }
     if (formVisibilityMode === 'roles' && formAllowedRoleIds.length === 0) {
@@ -306,7 +312,7 @@ export function MinutesPage() {
         {
           id: editingMinute ? editingMinute.id : undefined,
           number: manualNumber,
-          formatNumber: `${String(manualNumber).padStart(2, '0')}-${formYear}`,
+          formatNumber: manualCode,
           year: formYear,
           documentType: formDocumentType,
           title: formTitle.trim(),
@@ -361,7 +367,7 @@ export function MinutesPage() {
         || message.includes('unique');
 
       toast.error(isDuplicateNumber
-        ? 'Ese número de documento ya existe para ese año. Usa otro número correlativo.'
+        ? 'Ese número de documento ya existe. Usa otro correlativo, por ejemplo 12-1 o 12-2.'
         : 'Error al guardar acta');
     }
   };
@@ -1106,16 +1112,15 @@ ${formDescription.trim()}${notes}`;
 
           <AppleInput
             label="Número correlativo del documento *"
-            type="number"
-            min={1}
-            step={1}
+            type="text"
+            inputMode="numeric"
             required
             value={formNumber}
             onChange={(event) => setFormNumber(event.target.value)}
-            placeholder="Ej. 01"
+            placeholder="Ej. 12 o 12-1"
           />
           <p className="-mt-2 text-[11px] text-ink-muted">
-            El número debe ser colocado manualmente por Secretaría. No se asignará automáticamente.
+            Secretaría puede usar subnúmeros cuando una tenida tenga varios documentos: 12-1, 12-2, 12-3.
           </p>
 
           {formDocumentType !== 'tenida' && (

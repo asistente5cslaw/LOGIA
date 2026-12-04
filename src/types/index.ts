@@ -218,7 +218,7 @@ export interface Minute {
   id: string;
   number: number; // Consecutivo anual
   year: number;
-  formatNumber: string; // XX-YYYY
+  formatNumber: string; // Código manual: 12, 12-1, 12-2, etc.
   documentType?: MinuteDocumentType;
   title: string;
   description: string;
