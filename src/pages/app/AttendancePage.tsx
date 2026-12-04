@@ -23,8 +23,6 @@ import {
   ChevronRight,
   Edit,
   Trash2,
-  Download,
-  Upload,
 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { AppleSelect } from '@/components/shared/AppleSelect';
@@ -289,30 +287,36 @@ export function AttendancePage() {
   }, [copyingAttendance, sameDayMeetings, selectedEvent, selectedSegmentId, user?.email, user?.id]);
 
   const attendancePercentages = useMemo<Record<string, AttendancePercentage>>(() => {
-    const completedMeetings = meetings
-      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
-      .sort((a, b) => a.startDate.localeCompare(b.startDate));
-    const statusByMember = new Map<string, Map<string, AttendanceStatus>>();
+    const completedMeetingIds = new Set(
+      meetings
+        .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+        .map((event) => event.id)
+    );
+    const memberMeetings = new Map<string, Map<string, AttendanceStatus>>();
 
     attendanceHistory.forEach((record) => {
-      if (!completedMeetings.some((event) => event.id === record.eventId)) return;
-      const meetingsForMember = statusByMember.get(record.memberId) || new Map<string, AttendanceStatus>();
+      if (!completedMeetingIds.has(record.eventId)) return;
+      const meetingsForMember = memberMeetings.get(record.memberId) || new Map<string, AttendanceStatus>();
       const previousStatus = meetingsForMember.get(record.eventId);
       if (!previousStatus || record.status === 'presente') {
         meetingsForMember.set(record.eventId, record.status);
       }
-      statusByMember.set(record.memberId, meetingsForMember);
+      memberMeetings.set(record.memberId, meetingsForMember);
     });
 
-    return Object.fromEntries(members.map((member) => {
-      const eligibleMeetings = completedMeetings.filter((event) => event.startDate >= member.joinedAt);
-      const records = statusByMember.get(member.id) || new Map<string, AttendanceStatus>();
-      const present = eligibleMeetings.filter((event) => records.get(event.id) === 'presente').length;
-      return [member.id, {
-        percentage: eligibleMeetings.length > 0 ? Math.round((present / eligibleMeetings.length) * 100) : 0,
-        recordedMeetings: eligibleMeetings.length,
-      }];
-    }));
+    const percentages = Object.fromEntries(
+      members.map((member) => [member.id, { percentage: 0, recordedMeetings: 0 }])
+    );
+    Object.assign(percentages, Object.fromEntries(
+      [...memberMeetings.entries()].map(([memberId, records]) => {
+        const present = [...records.values()].filter((status) => status === 'presente').length;
+        return [memberId, {
+          percentage: records.size > 0 ? Math.round((present / records.size) * 100) : 0,
+          recordedMeetings: records.size,
+        }];
+      })
+    ));
+    return percentages;
   }, [attendanceHistory, meetings, members]);
 
   const ownMember = useMemo(
@@ -320,77 +324,6 @@ export function AttendancePage() {
     [isOwnMember, members]
   );
   const ownAttendancePercentage = ownMember ? attendancePercentages[ownMember.id] : undefined;
-  const exportAttendanceCsv = useCallback(() => {
-    const completedMeetings = meetings
-      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
-      .sort((a, b) => a.startDate.localeCompare(b.startDate));
-    const statusByMember = new Map<string, Map<string, AttendanceStatus>>();
-    attendanceHistory.forEach((record) => {
-      const records = statusByMember.get(record.memberId) || new Map<string, AttendanceStatus>();
-      if (!records.has(record.eventId) || record.status === 'presente') records.set(record.eventId, record.status);
-      statusByMember.set(record.memberId, records);
-    });
-    const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
-    const header = ['N°', 'Nombre', 'Grado', 'ASIST.', 'CONV.', '%', ...completedMeetings.map((event) => `TENIDA No. ${event.title} - ${event.startDate}`)];
-    const rows = members.map((member, index) => {
-      const eligible = completedMeetings.filter((event) => event.startDate >= member.joinedAt);
-      const records = statusByMember.get(member.id) || new Map<string, AttendanceStatus>();
-      const present = eligible.filter((event) => records.get(event.id) === 'presente').length;
-      const cells = completedMeetings.map((event) => {
-        if (event.startDate < member.joinedAt) return '';
-        return records.get(event.id) === 'presente' ? '1' : records.get(event.id) === 'excusa' ? 'E' : '';
-      });
-      return [index + 1, `${member.firstName} ${member.lastName}`.trim(), member.degree || '', present, eligible.length, eligible.length ? `${Math.round((present / eligible.length) * 100)}%` : '0%', ...cells];
-    });
-    const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(';')).join('\r\n');
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `cuadro-asistencia-uf21-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    toast.success('Cuadro de asistencia exportado.');
-  }, [attendanceHistory, meetings, members]);
-  const importAttendanceCsv = useCallback(async (file: File) => {
-    const parseLine = (line: string) => {
-      const cells: string[] = [];
-      const pattern = /(?:^|;)\s*(?:"((?:""|[^"])*)"|([^;]*))/g;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(line)) !== null) cells.push((match[1] ?? match[2] ?? '').replace(/""/g, '"').trim());
-      return cells;
-    };
-    const lines = (await file.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) throw new Error('El CSV no contiene filas de asistencia.');
-    const header = parseLine(lines[0]);
-    const importedRows = lines.slice(1).map(parseLine);
-    const importedMembers = importedRows.map((row) => {
-      const name = (row[1] || '').toLowerCase();
-      return members.find((member) => `${member.firstName} ${member.lastName}`.trim().toLowerCase() === name);
-    }).filter(Boolean) as Member[];
-    if (importedMembers.length === 0) throw new Error('No se encontraron hermanos coincidentes en el CSV.');
-    let total = 0;
-    for (let column = 6; column < header.length; column += 1) {
-      const event = meetings.find((candidate) => `TENIDA No. ${candidate.title} - ${candidate.startDate}` === header[column]);
-      if (!event) continue;
-      const segmentId = event.degreeSegments?.[0]?.id;
-      if (!segmentId) continue;
-      const records = importedRows.map((row) => {
-        const member = members.find((candidate) => `${candidate.firstName} ${candidate.lastName}`.trim().toLowerCase() === (row[1] || '').toLowerCase());
-        const value = (row[column] || '').toUpperCase();
-        return member && event.startDate >= member.joinedAt ? {
-          memberId: member.id,
-          status: value === '1' ? 'presente' as AttendanceStatus : value === 'E' ? 'excusa' as AttendanceStatus : 'ausente' as AttendanceStatus,
-        } : null;
-      }).filter(Boolean) as { memberId: string; status: AttendanceStatus }[];
-      if (records.length > 0) {
-        await attendanceService.saveAttendanceBatch(event.id, segmentId, records, { id: user?.id, email: user?.email });
-        total += records.length;
-      }
-    }
-    toast.success(`Importación completada: ${total} registros actualizados.`);
-    await loadInitial();
-  }, [loadInitial, meetings, members, user?.email, user?.id]);
   const ownAttendanceDetails = useMemo(() => {
     if (!ownMember) return [];
     const completedMeetings = meetings
@@ -402,7 +335,7 @@ export function AttendancePage() {
       const previous = statusByEvent.get(record.eventId);
       if (!previous || record.status === 'presente') statusByEvent.set(record.eventId, record.status);
     });
-    return completedMeetings.filter((event) => event.startDate >= ownMember.joinedAt).map((event) => ({
+    return completedMeetings.map((event) => ({
       event,
       status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus,
     }));
@@ -838,29 +771,6 @@ export function AttendancePage() {
             >
               Ver porcentajes · {members.length}
             </button>
-            <button
-              type="button"
-              onClick={exportAttendanceCsv}
-              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-primary/25 bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.05]"
-            >
-              <Download className="h-4 w-4" />
-              Exportar cuadro CSV
-            </button>
-            <label className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-container">
-              <Upload className="h-4 w-4" />
-              Importar CSV
-              <input
-                id="attendance-csv-import"
-                type="file"
-                accept=".csv,text/csv"
-                className="sr-only"
-                onChange={(event) => {
-                  const selected = event.target.files?.[0];
-                  if (selected) void importAttendanceCsv(selected).catch((error: Error) => toast.error(error.message || 'No se pudo importar el CSV.'));
-                  event.target.value = '';
-                }}
-              />
-            </label>
           </div>
         </section>
       )}
