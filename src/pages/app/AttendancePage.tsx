@@ -24,6 +24,7 @@ import {
   Edit,
   Trash2,
   Download,
+  Upload,
 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { AppleSelect } from '@/components/shared/AppleSelect';
@@ -351,6 +352,45 @@ export function AttendancePage() {
     URL.revokeObjectURL(url);
     toast.success('Cuadro de asistencia exportado.');
   }, [attendanceHistory, meetings, members]);
+  const importAttendanceCsv = useCallback(async (file: File) => {
+    const parseLine = (line: string) => {
+      const cells: string[] = [];
+      const pattern = /(?:^|;)\s*(?:"((?:""|[^"])*)"|([^;]*))/g;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(line)) !== null) cells.push((match[1] ?? match[2] ?? '').replace(/""/g, '"').trim());
+      return cells;
+    };
+    const lines = (await file.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) throw new Error('El CSV no contiene filas de asistencia.');
+    const header = parseLine(lines[0]);
+    const importedRows = lines.slice(1).map(parseLine);
+    const importedMembers = importedRows.map((row) => {
+      const name = (row[1] || '').toLowerCase();
+      return members.find((member) => `${member.firstName} ${member.lastName}`.trim().toLowerCase() === name);
+    }).filter(Boolean) as Member[];
+    if (importedMembers.length === 0) throw new Error('No se encontraron hermanos coincidentes en el CSV.');
+    let total = 0;
+    for (let column = 6; column < header.length; column += 1) {
+      const event = meetings.find((candidate) => `TENIDA No. ${candidate.title} - ${candidate.startDate}` === header[column]);
+      if (!event) continue;
+      const segmentId = event.degreeSegments?.[0]?.id;
+      if (!segmentId) continue;
+      const records = importedRows.map((row) => {
+        const member = members.find((candidate) => `${candidate.firstName} ${candidate.lastName}`.trim().toLowerCase() === (row[1] || '').toLowerCase());
+        const value = (row[column] || '').toUpperCase();
+        return member && event.startDate >= member.joinedAt ? {
+          memberId: member.id,
+          status: value === '1' ? 'presente' as AttendanceStatus : value === 'E' ? 'excusa' as AttendanceStatus : 'ausente' as AttendanceStatus,
+        } : null;
+      }).filter(Boolean) as { memberId: string; status: AttendanceStatus }[];
+      if (records.length > 0) {
+        await attendanceService.saveAttendanceBatch(event.id, segmentId, records, { id: user?.id, email: user?.email });
+        total += records.length;
+      }
+    }
+    toast.success(`Importación completada: ${total} registros actualizados.`);
+    await loadInitial();
+  }, [loadInitial, meetings, members, user?.email, user?.id]);
   const ownAttendanceDetails = useMemo(() => {
     if (!ownMember) return [];
     const completedMeetings = meetings
@@ -806,6 +846,21 @@ export function AttendancePage() {
               <Download className="h-4 w-4" />
               Exportar cuadro CSV
             </button>
+            <label className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-container">
+              <Upload className="h-4 w-4" />
+              Importar CSV
+              <input
+                id="attendance-csv-import"
+                type="file"
+                accept=".csv,text/csv"
+                className="sr-only"
+                onChange={(event) => {
+                  const selected = event.target.files?.[0];
+                  if (selected) void importAttendanceCsv(selected).catch((error: Error) => toast.error(error.message || 'No se pudo importar el CSV.'));
+                  event.target.value = '';
+                }}
+              />
+            </label>
           </div>
         </section>
       )}
