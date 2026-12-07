@@ -67,6 +67,7 @@ export function AttendancePage() {
   const [showAttendancePercentagesModal, setShowAttendancePercentagesModal] = useState(false);
   const [attendancePercentageSearch, setAttendancePercentageSearch] = useState('');
   const [showOwnAttendanceDetailModal, setShowOwnAttendanceDetailModal] = useState(false);
+  const [attendanceDetailMemberId, setAttendanceDetailMemberId] = useState<string | null>(null);
   const [dayEventChoices, setDayEventChoices] = useState<LodgeEvent[]>([]);
   const [copyingAttendance, setCopyingAttendance] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -342,14 +343,21 @@ export function AttendancePage() {
     [isOwnMember, members]
   );
   const ownAttendancePercentage = ownMember ? attendancePercentages[ownMember.id] : undefined;
-  const ownAttendanceDetails = useMemo(() => {
-    if (!ownMember) return [];
+  const attendanceDetailMember = useMemo(
+    () => members.find((member) => member.id === attendanceDetailMemberId) || ownMember,
+    [attendanceDetailMemberId, members, ownMember]
+  );
+  const attendanceDetailPercentage = attendanceDetailMember
+    ? attendancePercentages[attendanceDetailMember.id]
+    : undefined;
+  const attendanceDetailDetails = useMemo(() => {
+    if (!attendanceDetailMember) return [];
     const completedMeetings = meetings
       .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
       .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
     const statusByEvent = new Map<string, AttendanceStatus>();
     attendanceHistory.forEach((record) => {
-      if (record.memberId !== ownMember.id) return;
+      if (record.memberId !== attendanceDetailMember.id) return;
       const previous = statusByEvent.get(record.eventId);
       if (!previous || record.status === 'presente') statusByEvent.set(record.eventId, record.status);
     });
@@ -357,7 +365,7 @@ export function AttendancePage() {
       event,
       status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus,
     }));
-  }, [attendanceHistory, meetings, ownMember]);
+  }, [attendanceDetailMember, attendanceHistory, meetings]);
 
   const filteredAttendanceMembers = useMemo(() => {
     const query = attendancePercentageSearch.trim().toLowerCase();
@@ -725,7 +733,10 @@ export function AttendancePage() {
         {ownAttendancePercentage && (
           <button
             type="button"
-            onClick={() => setShowOwnAttendanceDetailModal(true)}
+            onClick={() => {
+              setAttendanceDetailMemberId(ownMember?.id || null);
+              setShowOwnAttendanceDetailModal(true);
+            }}
             className="w-full rounded-2xl border border-primary/15 bg-primary/[0.04] px-4 py-3 text-left transition-colors hover:border-primary/35 hover:bg-primary/[0.08] sm:min-w-[260px] sm:max-w-[340px]"
             aria-label="Ver detalle de mi asistencia a tenidas UF21"
           >
@@ -994,18 +1005,21 @@ export function AttendancePage() {
 
       <Modal
         isOpen={showOwnAttendanceDetailModal}
-        onClose={() => setShowOwnAttendanceDetailModal(false)}
-        title="Mi asistencia a tenidas UF21"
+        onClose={() => {
+          setShowOwnAttendanceDetailModal(false);
+          setAttendanceDetailMemberId(null);
+        }}
+        title={attendanceDetailMember ? `Asistencia de ${attendanceDetailMember.firstName} ${attendanceDetailMember.lastName}` : 'Asistencia a tenidas UF21'}
         subtitle="Detalle de las tenidas celebradas y su registro oficial."
         maxWidth="lg"
       >
         <div className="mb-3 flex items-center justify-between rounded-xl bg-primary/[0.05] px-3 py-2.5">
           <span className="text-xs text-ink-secondary">Porcentaje de asistencia</span>
-          <span className="text-lg font-bold text-primary">{ownAttendancePercentage?.percentage || 0}%</span>
+          <span className="text-lg font-bold text-primary">{attendanceDetailPercentage?.percentage || 0}%</span>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           {(['presente', 'ausente', 'excusa'] as const).map((status) => {
-            const count = ownAttendanceDetails.filter((item) => item.status === status).length;
+            const count = attendanceDetailDetails.filter((item) => item.status === status).length;
             const label = status === 'presente' ? 'Presentes' : status === 'ausente' ? 'Ausentes' : 'Excusas';
             return (
               <div key={status} className="rounded-xl border border-border bg-surface px-3 py-2 text-center">
@@ -1016,9 +1030,9 @@ export function AttendancePage() {
           })}
         </div>
         <div className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto pr-1">
-          {ownAttendanceDetails.length === 0 ? (
+          {attendanceDetailDetails.length === 0 ? (
             <p className="py-8 text-center text-xs text-ink-muted">Aún no hay tenidas UF21 celebradas registradas.</p>
-          ) : ownAttendanceDetails.map(({ event, status }) => (
+          ) : attendanceDetailDetails.map(({ event, status }) => (
             <div key={event.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-ink">{event.title}</p>
@@ -1063,7 +1077,16 @@ export function AttendancePage() {
           {filteredAttendanceMembers.map((member) => {
             const percentage = attendancePercentages[member.id] || { percentage: 0, recordedMeetings: 0 };
             return (
-              <div key={member.id} className="rounded-xl border border-border/70 bg-surface px-3 py-2.5">
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => {
+                  setAttendanceDetailMemberId(member.id);
+                  setShowOwnAttendanceDetailModal(true);
+                }}
+                className="rounded-xl border border-border/70 bg-surface px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.04]"
+                aria-label={`Ver asistencia detallada de ${member.firstName} ${member.lastName}`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-xs font-semibold text-ink" title={`${member.firstName} ${member.lastName}`}>
                     {member.firstName} {member.lastName}
@@ -1076,7 +1099,7 @@ export function AttendancePage() {
                 <p className="mt-1 text-[10px] text-ink-muted">
                   {percentage.recordedMeetings} reunión{percentage.recordedMeetings === 1 ? '' : 'es'} registrada{percentage.recordedMeetings === 1 ? '' : 's'}
                 </p>
-              </div>
+              </button>
             );
           })}
           {filteredAttendanceMembers.length === 0 && (
