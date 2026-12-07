@@ -237,9 +237,11 @@ export function AttendancePage() {
         .map((result) => result.value)
         .filter((result): result is { event: LodgeEvent; hasRecords: boolean } => Boolean(result));
       const sortEvents = (items: LodgeEvent[]) => items.sort((a, b) => `${a.startDate}T${a.startTime || ''}`.localeCompare(`${b.startDate}T${b.startTime || ''}`));
-      // Todos los eventos culminados quedan disponibles en la lista principal
-      // para continuar completando o corrigiendo su registro de asistencia.
-      setPendingAttendanceEvents(sortEvents(evaluatedEvents.map((result) => result.event)));
+      setPendingAttendanceEvents(sortEvents(
+        evaluatedEvents
+          .filter((result) => !result.hasRecords)
+          .map((result) => result.event)
+      ));
     };
     void loadPendingAttendance();
     return () => { cancelled = true; };
