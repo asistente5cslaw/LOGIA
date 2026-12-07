@@ -323,9 +323,13 @@ export function AttendancePage() {
     Object.assign(percentages, Object.fromEntries(
       [...memberMeetings.entries()].map(([memberId, records]) => {
         const present = [...records.values()].filter((status) => status === 'presente').length;
+        // El denominador es el total de tenidas UF21 celebradas del período,
+        // no solamente las filas que tengan un registro explícito. La ausencia
+        // por defecto también cuenta como convocada; por eso, por ejemplo,
+        // 2 presentes de 9 tenidas debe mostrar 22%.
         return [memberId, {
-          percentage: records.size > 0 ? Math.round((present / records.size) * 100) : 0,
-          recordedMeetings: records.size,
+          percentage: completedMeetingIds.size > 0 ? Math.round((present / completedMeetingIds.size) * 100) : 0,
+          recordedMeetings: completedMeetingIds.size,
         }];
       })
     ));
