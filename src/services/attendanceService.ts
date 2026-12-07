@@ -112,6 +112,30 @@ export const attendanceService = {
     }));
   },
 
+  async getHistoricalExcuseReasonsForEvent(eventId: string, memberIds: string[]): Promise<Record<string, string>> {
+    if (!isSupabaseConfigured() || memberIds.length === 0) return {};
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('details, created_at')
+      .eq('action', 'REGISTRO_EXCUSA')
+      .eq('entity', 'attendance_responses')
+      .eq('entity_id', eventId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+
+    const allowedMembers = new Set(memberIds);
+    const reasons: Record<string, string> = {};
+    (data || []).forEach((entry) => {
+      const details = entry.details as Record<string, unknown> | null;
+      const memberId = typeof details?.memberId === 'string' ? details.memberId : '';
+      const reason = typeof details?.reason === 'string' ? details.reason.trim() : '';
+      if (memberId && reason && allowedMembers.has(memberId) && !reasons[memberId]) {
+        reasons[memberId] = reason;
+      }
+    });
+    return reasons;
+  },
+
   async getVisitorsForEvent(eventId: string): Promise<VisitorAttendance[]> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     {

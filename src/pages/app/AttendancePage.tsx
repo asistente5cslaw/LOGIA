@@ -124,7 +124,7 @@ export function AttendancePage() {
     if (!segmentId) return;
     try {
       const ownMember = currentMembers.find((member) => isOwnMember(member));
-      const [recordsResult, responsesResult, visitorsResult] = await Promise.allSettled([
+      const [recordsResult, responsesResult, visitorsResult, historicalReasonsResult] = await Promise.allSettled([
         attendanceService.getAttendanceForEvent(eventId, segmentId, {
           canViewExcuseReasons,
           memberId: ownMember?.id,
@@ -134,6 +134,9 @@ export function AttendancePage() {
           memberId: ownMember?.id,
         }),
         attendanceService.getVisitorsForEvent(eventId),
+        canViewExcuseReasons
+          ? attendanceService.getHistoricalExcuseReasonsForEvent(eventId, currentMembers.map((member) => member.id))
+          : Promise.resolve({}),
       ]);
       if (recordsResult.status === 'rejected') {
         throw recordsResult.reason;
@@ -141,6 +144,9 @@ export function AttendancePage() {
       const records = recordsResult.value;
       const responses = responsesResult.status === 'fulfilled' ? responsesResult.value : [];
       const visList = visitorsResult.status === 'fulfilled' ? visitorsResult.value : [];
+      const historicalReasons: Record<string, string> = historicalReasonsResult.status === 'fulfilled'
+        ? historicalReasonsResult.value as Record<string, string>
+        : {};
       if (responsesResult.status === 'rejected') {
         console.warn('No se pudieron cargar las respuestas personales de asistencia:', responsesResult.reason);
       }
@@ -163,6 +169,11 @@ export function AttendancePage() {
         responseMap[response.memberId] = response.status;
         if (response.excuseReason) responseReasons[response.memberId] = response.excuseReason;
         if (response.submittedAt) responseSubmitted[response.memberId] = response.submittedAt;
+      });
+      // Si una respuesta posterior dejó vacío el motivo, conservar visible el
+      // último motivo que el hermano sí escribió en el historial.
+      Object.entries(historicalReasons).forEach(([memberId, reason]) => {
+        if (!reasons[memberId] && !responseReasons[memberId]) responseReasons[memberId] = reason;
       });
       setAttendanceMap(map);
       setSavedAttendanceKeys((prev) => ({
