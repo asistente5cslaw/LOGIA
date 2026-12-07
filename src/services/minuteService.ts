@@ -139,9 +139,9 @@ export const minuteService = {
     const isNew = !minute.id;
     const now = new Date().toISOString();
     const num = minute.number;
-    const fmt = minute.formatNumber;
+    const fmt = minute.formatNumber?.trim().replace(/[‐‑‒–—−]/g, '-');
 
-    if (typeof num !== 'number' || !Number.isInteger(num) || num < 1 || !fmt?.trim()) {
+    if (typeof num !== 'number' || !Number.isInteger(num) || num < 1 || !fmt || !/^\d+(?:-\d+)?$/.test(fmt)) {
       throw new Error('El número de acta debe ser colocado por Secretaría.');
     }
 

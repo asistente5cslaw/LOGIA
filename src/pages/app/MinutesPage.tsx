@@ -290,9 +290,9 @@ export function MinutesPage() {
 
   const handleSaveMinute = async (e: React.FormEvent) => {
     e.preventDefault();
-    const manualCode = formNumber.trim();
+    const manualCode = formNumber.trim().replace(/[‐‑‒–—−]/g, '-');
     const manualNumber = Number(manualCode.split('-')[0]);
-    if (!/^\d+(?:-\d+)*$/.test(manualCode) || !Number.isInteger(manualNumber) || manualNumber < 1) {
+    if (!/^\d+(?:-\d+)?$/.test(manualCode) || !Number.isInteger(manualNumber) || manualNumber < 1) {
       toast.error('Coloca un número válido, por ejemplo 12, 12-1 o 12-2.');
       return;
     }
@@ -1113,7 +1113,7 @@ ${formDescription.trim()}${notes}`;
           <AppleInput
             label="Número correlativo del documento *"
             type="text"
-            inputMode="numeric"
+            inputMode="text"
             required
             value={formNumber}
             onChange={(event) => setFormNumber(event.target.value)}
