@@ -65,6 +65,7 @@ export function AttendancePage() {
   });
   const [showAttendanceCalendar, setShowAttendanceCalendar] = useState(false);
   const [showAttendancePercentagesModal, setShowAttendancePercentagesModal] = useState(false);
+  const [attendancePercentageSearch, setAttendancePercentageSearch] = useState('');
   const [showOwnAttendanceDetailModal, setShowOwnAttendanceDetailModal] = useState(false);
   const [dayEventChoices, setDayEventChoices] = useState<LodgeEvent[]>([]);
   const [copyingAttendance, setCopyingAttendance] = useState(false);
@@ -357,6 +358,14 @@ export function AttendancePage() {
       status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus,
     }));
   }, [attendanceHistory, meetings, ownMember]);
+
+  const filteredAttendanceMembers = useMemo(() => {
+    const query = attendancePercentageSearch.trim().toLowerCase();
+    if (!query) return members;
+    return members.filter((member) => (
+      `${member.firstName} ${member.lastName}`.toLowerCase().includes(query)
+    ));
+  }, [attendancePercentageSearch, members]);
 
   const memberMeetingCards = useMemo(() => {
     const today = getLocalIsoDate();
@@ -1028,7 +1037,10 @@ export function AttendancePage() {
 
       <Modal
         isOpen={showAttendancePercentagesModal}
-        onClose={() => setShowAttendancePercentagesModal(false)}
+        onClose={() => {
+          setShowAttendancePercentagesModal(false);
+          setAttendancePercentageSearch('');
+        }}
         title="Asistencia a tenidas UF21"
         subtitle="Resumen individual de las tenidas celebradas de Logia UF21."
         maxWidth="xl"
@@ -1037,8 +1049,18 @@ export function AttendancePage() {
           <span>Hermanos registrados</span>
           <span className="font-semibold text-ink">{members.length}</span>
         </div>
+        <div className="relative mb-3">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <input
+            value={attendancePercentageSearch}
+            onChange={(event) => setAttendancePercentageSearch(event.target.value)}
+            placeholder="Buscar hermano por nombre..."
+            className="min-h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-xs text-ink outline-none transition-colors focus:border-primary"
+            aria-label="Buscar hermano en porcentajes de asistencia"
+          />
+        </div>
         <div className="grid max-h-[60vh] gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-          {members.map((member) => {
+          {filteredAttendanceMembers.map((member) => {
             const percentage = attendancePercentages[member.id] || { percentage: 0, recordedMeetings: 0 };
             return (
               <div key={member.id} className="rounded-xl border border-border/70 bg-surface px-3 py-2.5">
@@ -1057,6 +1079,11 @@ export function AttendancePage() {
               </div>
             );
           })}
+          {filteredAttendanceMembers.length === 0 && (
+            <p className="col-span-full py-8 text-center text-xs text-ink-muted">
+              No se encontró ningún hermano con ese nombre.
+            </p>
+          )}
         </div>
       </Modal>
 
