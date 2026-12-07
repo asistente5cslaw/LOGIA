@@ -1300,7 +1300,9 @@ export function AttendancePage() {
                             <span className="font-semibold">Excusa:</span> {excuseReasons[m.id]}
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-amber-700">Excusa pendiente de explicación por el hermano</span>
+                          <span className="text-[11px] font-medium text-amber-700">
+                            {responseStatus === 'excusa' ? 'Excusa pendiente de explicación por el hermano' : 'Excusa registrada sin motivo'}
+                          </span>
                         )
                       ) : (
                         <span className="text-[11px] font-medium text-amber-700">Excusa registrada</span>
