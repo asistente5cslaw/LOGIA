@@ -418,13 +418,11 @@ export function AttendancePage() {
     setAttendanceMap(() => nextMap);
     setHasUnsavedChanges(true);
 
-    if (status !== 'excusa') {
-      setExcuseReasons((prev) => {
-        const next = { ...prev };
-        delete next[memberId];
-        return next;
-      });
-    }
+    setExcuseReasons((prev) => {
+      const next = { ...prev };
+      delete next[memberId];
+      return next;
+    });
 
     toast.info('Cambio pendiente. Pulsa “Guardar cambios” para registrarlo.');
   };
