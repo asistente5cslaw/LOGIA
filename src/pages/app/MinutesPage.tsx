@@ -209,8 +209,13 @@ export function MinutesPage() {
     if (found) {
       setFormEventTitle(found.title);
       setFormMeetingDate(found.startDate);
-      setFormDegree('');
+      // El grado es metadato del acta y no debe desaparecer al cambiar la
+      // modalidad de visibilidad a roles autorizados.
+      setFormDegree(found.degreeSegments?.length === 1 ? found.degreeSegments[0].degree : '');
       setFormSegmentId('');
+      if (found.degreeSegments?.length === 1) {
+        setFormSegmentId(found.degreeSegments[0].id);
+      }
       const dateLabel = formatDateSpanish(found.startDate);
       const naturalDateLabel = dateLabel.charAt(0).toLowerCase() + dateLabel.slice(1);
       if (!formTitle || formTitle.startsWith('Trazado de')) {
@@ -262,7 +267,9 @@ export function MinutesPage() {
     setFormDescription(minute.description);
     setFormMeetingDate(minute.meetingDate);
     const visibilityMode = minute.visibilityMode || (minute.allowedRoleIds?.length ? 'roles' : 'degree');
-    setFormDegree(visibilityMode === 'roles' ? '' : minute.degree);
+    // Aunque la visibilidad sea por roles, conservamos el grado del acta para
+    // mostrarlo correctamente y para reportes/comunicaciones.
+    setFormDegree(minute.degree);
     setFormVisibilityMode(visibilityMode);
     setFormAllowedRoleIds(minute.allowedRoleIds || []);
     setShowRolePicker(visibilityMode === 'roles');
@@ -300,7 +307,7 @@ export function MinutesPage() {
       toast.error('Selecciona al menos un rol autorizado o cambia la modalidad a grado.');
       return;
     }
-    if (formVisibilityMode === 'degree' && !formDegree) {
+    if (!formDegree) {
       toast.error('Selecciona un tramo o grado antes de guardar.');
       return;
     }
@@ -318,7 +325,7 @@ export function MinutesPage() {
           title: formTitle.trim(),
           description: formDescription.trim(),
           meetingDate: formMeetingDate,
-          degree: formDegree || 'aprendiz',
+          degree: formDegree,
           visibilityMode: formVisibilityMode,
           allowedRoleIds: formVisibilityMode === 'roles' ? formAllowedRoleIds : [],
           segmentId: formSegmentId || undefined,
@@ -1167,7 +1174,6 @@ ${formDescription.trim()}${notes}`;
               onClick={() => {
                 setFormVisibilityMode('roles');
                 setShowRolePicker((open) => !open);
-                setFormDegree('');
               }}
               className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1176,7 +1182,7 @@ ${formDescription.trim()}${notes}`;
                 {formAllowedRoleIds.length ? `${formAllowedRoleIds.length} seleccionado(s)` : 'Seleccionar'}
               </span>
             </button>
-            {showRolePicker && !formDegree && (
+            {showRolePicker && (
               <>
                 <p className="mt-1 text-[10px] text-ink-muted">Selecciona uno o varios roles. Esta modalidad reemplaza el grado.</p>
                 <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -1189,8 +1195,6 @@ ${formDescription.trim()}${notes}`;
                           checked={checked}
                           onChange={() => {
                             setFormVisibilityMode('roles');
-                            setFormDegree('');
-                            setFormSegmentId('');
                             setFormAllowedRoleIds((current) => checked ? current.filter((id) => id !== role.id) : [...current, role.id]);
                           }}
                           className="h-3.5 w-3.5 accent-primary"
