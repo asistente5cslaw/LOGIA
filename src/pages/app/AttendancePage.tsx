@@ -496,15 +496,10 @@ export function AttendancePage() {
         setMemberResponses((prev) => ({ ...prev, [member.id]: 'confirmada' }));
         toast.success('Aviso de asistencia enviado. Secretaría registrará la asistencia oficial.');
       } else {
-        await attendanceService.saveMemberExcusePending(event.id, segmentId, member.id, {
-          id: user?.id,
-          email: user?.email,
-        });
-        setMemberMeetingResponses((prev) => ({ ...prev, [responseKey]: 'excusa' }));
-        setMemberResponses((prev) => ({ ...prev, [member.id]: 'excusa' }));
-        setMemberResponseSubmittedAt((prev) => ({ ...prev, [member.id]: new Date().toISOString() }));
+        // No guardar una excusa vacía. Primero se solicita el motivo y solo
+        // handleSaveExcuse crea la respuesta cuando el hermano la confirma.
         setEditingExcuseMemberId(member.id);
-        setExcuseDraft('');
+        setExcuseDraft(memberResponseReasons[member.id] || '');
       }
     } catch {
       toast.error('No se pudo guardar tu respuesta.');
