@@ -406,6 +406,11 @@ export function AttendancePage() {
 
   const handleStatusToggle = (memberId: string, status: AttendanceStatus) => {
     if (!canManageAttendance) return;
+    if (status === 'excusa') {
+      setEditingExcuseMemberId(memberId);
+      setExcuseDraft(excuseReasons[memberId] || memberResponseReasons[memberId] || '');
+      return;
+    }
     const nextMap = {
       ...attendanceMap,
       [memberId]: status,
@@ -419,12 +424,6 @@ export function AttendancePage() {
         delete next[memberId];
         return next;
       });
-    }
-
-    const ownMember = members.find((member) => member.id === memberId);
-    if (status === 'excusa' && ownMember && isOwnMember(ownMember)) {
-      setEditingExcuseMemberId(memberId);
-      setExcuseDraft(excuseReasons[memberId] || '');
     }
 
     toast.info('Cambio pendiente. Pulsa “Guardar cambios” para registrarlo.');
@@ -531,8 +530,15 @@ export function AttendancePage() {
       const records = Object.entries(attendanceMap).map(([memberId, status]) => ({
         memberId,
         status,
-        excuseReason: excuseReasons[memberId],
+        excuseReason: excuseReasons[memberId] || memberResponseReasons[memberId],
       }));
+      const missingExcuse = records.find((record) => record.status === 'excusa' && !record.excuseReason?.trim());
+      if (missingExcuse) {
+        setEditingExcuseMemberId(missingExcuse.memberId);
+        setExcuseDraft('');
+        toast.error('Toda excusa debe tener un motivo antes de guardar.');
+        return;
+      }
 
       await attendanceService.saveAttendanceBatch(selectedEventId, selectedSegmentId, records, {
         id: user?.id,
@@ -571,7 +577,17 @@ export function AttendancePage() {
 
   const handleSaveExcuse = async (memberId: string) => {
     const member = members.find((candidate) => candidate.id === memberId);
-    if (!selectedEventId || !selectedSegmentId || !member || !isOwnMember(member) || !excuseDraft.trim()) return;
+    if (!selectedEventId || !selectedSegmentId || !member || !excuseDraft.trim()) return;
+    if (canManageAttendance) {
+      setAttendanceMap((prev) => ({ ...prev, [memberId]: 'excusa' }));
+      setExcuseReasons((prev) => ({ ...prev, [memberId]: excuseDraft.trim() }));
+      setHasUnsavedChanges(true);
+      setEditingExcuseMemberId(null);
+      setExcuseDraft('');
+      toast.info('Motivo registrado. Pulsa “Guardar cambios” para confirmar la asistencia.');
+      return;
+    }
+    if (!isOwnMember(member)) return;
     try {
       await attendanceService.saveMemberExcuse(selectedEventId, selectedSegmentId, memberId, excuseDraft, {
         id: user?.id,
@@ -1288,20 +1304,20 @@ export function AttendancePage() {
                     )}
                     {!isOwn && currentStatus === 'excusa' && (
                       canViewExcuseReasons ? (
-                        excuseReasons[m.id] ? (
+                        (excuseReasons[m.id] || memberResponseReasons[m.id]) ? (
                           <button
                             type="button"
                             onClick={() => setViewingExcuse({
                               memberName: `${m.firstName} ${m.lastName}`,
-                              reason: excuseReasons[m.id],
+                              reason: excuseReasons[m.id] || memberResponseReasons[m.id],
                             })}
                             className="max-w-xs text-left text-[11px] text-amber-800 hover:underline"
                           >
-                            <span className="font-semibold">Excusa:</span> {excuseReasons[m.id]}
+                            <span className="font-semibold">Excusa:</span> {excuseReasons[m.id] || memberResponseReasons[m.id]}
                           </button>
                         ) : (
                           <span className="text-[11px] font-medium text-amber-700">
-                            {responseStatus === 'excusa' ? 'Excusa pendiente de explicación por el hermano' : 'Excusa registrada sin motivo'}
+                            {responseStatus === 'excusa' ? 'Excusa pendiente de explicación por el hermano' : 'Excusa pendiente de motivo'}
                           </span>
                         )
                       ) : (
