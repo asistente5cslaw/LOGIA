@@ -21,6 +21,8 @@ import {
   Bell,
   ExternalLink,
   Download,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { AppleSelect, type AppleSelectOption } from '@/components/shared/AppleSelect';
@@ -52,6 +54,8 @@ const degreeOptions: AppleSelectOption<MasonicDegree>[] = [
   { value: 'maestro', label: 'Tercer grado — Maestro', description: 'Acceso para miembros de tercer grado' },
 ];
 
+const MINUTES_PAGE_SIZE = 10;
+
 export function MinutesPage() {
   const { user, hasPermission } = useAuth();
   const { showConfirm } = useAppleDialog();
@@ -60,6 +64,7 @@ export function MinutesPage() {
   const [events, setEvents] = useState<LodgeEvent[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<MinuteStatus | 'all'>('all');
+  const [minutesPage, setMinutesPage] = useState(1);
   const [selectedMinute, setSelectedMinute] = useState<Minute | null>(null);
   const [approvalMinute, setApprovalMinute] = useState<Minute | null>(null);
   const [approvalEventId, setApprovalEventId] = useState('');
@@ -155,6 +160,20 @@ export function MinutesPage() {
       return true;
     });
   }, [minutes, currentMember, user, statusFilter, searchQuery]);
+
+  const totalMinutesPages = Math.max(1, Math.ceil(visibleMinutes.length / MINUTES_PAGE_SIZE));
+  const paginatedMinutes = useMemo(() => {
+    const start = (minutesPage - 1) * MINUTES_PAGE_SIZE;
+    return visibleMinutes.slice(start, start + MINUTES_PAGE_SIZE);
+  }, [minutesPage, visibleMinutes]);
+
+  useEffect(() => {
+    setMinutesPage(1);
+  }, [searchQuery, statusFilter]);
+
+  useEffect(() => {
+    if (minutesPage > totalMinutesPages) setMinutesPage(totalMinutesPages);
+  }, [minutesPage, totalMinutesPages]);
 
   const handleOpenDetail = (min: Minute) => {
     setSelectedMinute(min);
@@ -653,7 +672,7 @@ ${formDescription.trim()}${notes}`;
               No se encontraron actas autorizadas para tu grado o con los filtros seleccionados.
             </div>
           ) : (
-            visibleMinutes.map((m) => (
+            paginatedMinutes.map((m) => (
               <div
                 key={m.id}
                 onClick={() => handleOpenDetail(m)}
@@ -737,6 +756,39 @@ ${formDescription.trim()}${notes}`;
           )}
         </div>
       </div>
+
+      {visibleMinutes.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-ink-muted">
+            Mostrando {((minutesPage - 1) * MINUTES_PAGE_SIZE) + 1}–{Math.min(minutesPage * MINUTES_PAGE_SIZE, visibleMinutes.length)} de {visibleMinutes.length} documentos
+          </p>
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setMinutesPage((page) => Math.max(1, page - 1))}
+              disabled={minutesPage === 1}
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Anterior
+            </button>
+            <span className="min-w-20 text-center text-xs font-semibold text-ink-secondary">
+              Página {minutesPage} de {totalMinutesPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMinutesPage((page) => Math.min(totalMinutesPages, page + 1))}
+              disabled={minutesPage === totalMinutesPages}
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-3 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Página siguiente"
+            >
+              Siguiente
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Modal Detalle de Acta */}
       <Modal
