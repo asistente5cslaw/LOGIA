@@ -46,7 +46,7 @@ export const attendanceService = {
     if (eventError) throw eventError;
     const { data: visitor, error: visitorError } = await supabase.from('attendance_visitors')
       .select('id, event_id, full_name, lodge, notes, created_at')
-      .eq('event_id', eventId).eq('lodge', PERMANENT_VISITOR_MARKER).maybeSingle();
+      .eq('event_id', eventId).eq('lodge', PERMANENT_VISITOR_MARKER).limit(1).maybeSingle();
     if (visitorError) throw visitorError;
     if (!visitor) return null;
     return {
