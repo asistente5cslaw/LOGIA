@@ -1429,7 +1429,7 @@ export function AttendancePage() {
                       <X className="h-3.5 w-3.5" /> Ausente
                     </button>
                     </div>
-                    {isOwn && currentStatus === 'excusa' && (
+                    {!canManageAttendance && isOwn && currentStatus === 'excusa' && (
                       currentExcuseSubmittedAt ? (
                         isBeforeSelectedEvent() ? (
                           <button
@@ -1452,7 +1452,7 @@ export function AttendancePage() {
                         </button>
                       )
                     )}
-                    {!isOwn && currentStatus === 'excusa' && (
+                    {(!isOwn || canManageAttendance) && currentStatus === 'excusa' && (
                       canViewExcuseReasons ? (
                         (excuseReasons[m.id] || memberResponseReasons[m.id]) ? (
                           <button
