@@ -713,6 +713,25 @@ export function AttendancePage() {
     }
   };
 
+  const handleDeletePermanentVisitor = async () => {
+    if (!permanentVisitorConfigEvent?.id || !permanentVisitor) return;
+    if (!window.confirm(`¿Eliminar a ${permanentVisitor.fullName} como Gran Visitador Permanente de este período?`)) return;
+    setIsSavingPermanentVisitor(true);
+    try {
+      await attendanceService.deletePermanentVisitor(permanentVisitorConfigEvent.id, {
+        id: user?.id,
+        email: user?.email,
+      });
+      setPermanentVisitor(null);
+      setPermanentVisitorName('');
+      toast.success('Gran Visitador Permanente eliminado.');
+    } catch {
+      toast.error('No se pudo eliminar el Gran Visitador Permanente.');
+    } finally {
+      setIsSavingPermanentVisitor(false);
+    }
+  };
+
   const handleAddPerson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEventId || !personName.trim()) return;
@@ -814,13 +833,13 @@ export function AttendancePage() {
         )}
 
         {canManageAttendance && (
-          <section className="w-full rounded-xl border border-primary/20 bg-primary/[0.03] px-4 py-3 shadow-card sm:px-5">
+          <section className="w-full rounded-lg border border-primary/20 bg-primary/[0.03] px-3 py-2 shadow-card sm:w-auto sm:flex-1 sm:max-w-[560px] sm:px-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-serif text-base font-bold text-ink">Gran Visitador Permanente</h2>
                 <p className="mt-0.5 text-[11px] text-ink-muted">Configure el nombre del período.</p>
               </div>
-              <div className="flex w-full gap-2 sm:w-auto sm:min-w-[390px] sm:items-end">
+              <div className="flex w-full gap-2 sm:w-auto sm:min-w-[330px] sm:items-end">
                 <div className="flex-1">
                   <AppleInput
                     label="Nombre"
@@ -837,6 +856,17 @@ export function AttendancePage() {
                 >
                   {isSavingPermanentVisitor ? 'Guardando…' : 'Guardar nombre'}
                 </button>
+                {permanentVisitor && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeletePermanentVisitor()}
+                    disabled={isSavingPermanentVisitor}
+                    aria-label="Eliminar Gran Visitador Permanente"
+                    className="min-h-[38px] rounded-lg border border-destructive/30 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
             <div className="mt-1 text-[11px]">

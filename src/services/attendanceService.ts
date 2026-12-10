@@ -123,6 +123,29 @@ export const attendanceService = {
     await auditService.log('ASISTENCIA_GRAN_VISITADOR_PERMANENTE', 'attendance_visitors', visitor.id, user, { eventId, attended });
   },
 
+  async deletePermanentVisitor(
+    eventId: string,
+    user: { id?: string; email?: string },
+  ): Promise<void> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { data: event, error: eventError } = await supabase.from('events')
+      .select('attendance_period_id').eq('id', eventId).single();
+    if (eventError) throw eventError;
+    const { data: events, error: eventsError } = await supabase.from('events')
+      .select('id').eq('attendance_period_id', event.attendance_period_id);
+    if (eventsError) throw eventsError;
+    const eventIds = [eventId, ...(events || []).map((item) => item.id)];
+    const { data: visitors, error: visitorsError } = await supabase.from('attendance_visitors')
+      .select('id').in('event_id', Array.from(new Set(eventIds))).eq('lodge', PERMANENT_VISITOR_MARKER);
+    if (visitorsError) throw visitorsError;
+    const visitorIds = (visitors || []).map((visitor) => visitor.id);
+    if (visitorIds.length > 0) {
+      const { error } = await supabase.from('attendance_visitors').delete().in('id', visitorIds);
+      if (error) throw error;
+    }
+    await auditService.log('ELIMINAR_GRAN_VISITADOR_PERMANENTE', 'attendance_visitors', eventId, user, {});
+  },
+
   async getAttendanceForEvent(
     eventId: string,
     segmentId: string,
