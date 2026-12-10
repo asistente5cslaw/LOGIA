@@ -1628,6 +1628,17 @@ export function AttendancePage() {
         maxWidth="sm"
       >
         <div className="space-y-4">
+          {editingExcuseMemberId && (
+            <div className="rounded-lg border border-border bg-surface-container/50 px-3 py-2">
+              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Hermano</p>
+              <p className="text-sm font-semibold text-ink">
+                {(() => {
+                  const member = members.find((candidate) => candidate.id === editingExcuseMemberId);
+                  return member ? `${member.firstName} ${member.lastName}` : 'Usuario actual';
+                })()}
+              </p>
+            </div>
+          )}
           <p className="text-sm text-ink-secondary">
             Escribe el motivo de tu ausencia. Podrás editarlo durante las primeras 24 horas desde el primer guardado.
           </p>
