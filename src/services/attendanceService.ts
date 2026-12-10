@@ -202,17 +202,19 @@ export const attendanceService = {
     if (!isSupabaseConfigured() || memberIds.length === 0) return {};
     const { data, error } = await supabase
       .from('audit_logs')
-      .select('details, created_at')
+      .select('entity_id, details, created_at')
       .eq('action', 'REGISTRO_EXCUSA')
-      .eq('entity', 'attendance_responses')
-      .eq('entity_id', eventId)
+      .in('entity', ['attendance_responses', 'attendance'])
       .order('created_at', { ascending: false });
     if (error) throw error;
 
     const allowedMembers = new Set(memberIds);
     const reasons: Record<string, string> = {};
     (data || []).forEach((entry) => {
+      if (entry.entity_id && entry.entity_id !== eventId) return;
       const details = entry.details as Record<string, unknown> | null;
+      const auditEventId = typeof details?.eventId === 'string' ? details.eventId : '';
+      if (auditEventId && auditEventId !== eventId) return;
       const memberId = typeof details?.memberId === 'string' ? details.memberId : '';
       const reason = typeof details?.reason === 'string' ? details.reason.trim() : '';
       if (memberId && reason && allowedMembers.has(memberId) && !reasons[memberId]) {
