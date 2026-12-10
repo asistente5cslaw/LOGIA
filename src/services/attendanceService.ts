@@ -2,6 +2,8 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { AttendanceRecord, AttendanceResponse, VisitorAttendance, PermanentVisitorAttendance, AttendanceStatus, LodgeEvent } from '@/types';
 import { auditService } from './auditService';
 
+const PERMANENT_VISITOR_MARKER = '__GRAN_VISITADOR_PERMANENTE__';
+
 async function notifyAttendanceResponse(
   eventId: string,
   memberId: string,
@@ -39,25 +41,20 @@ const notifyAttendanceChanged = (eventId: string) => {
 export const attendanceService = {
   async getPermanentVisitorForEvent(eventId: string): Promise<PermanentVisitorAttendance | null> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
-    const { data: event, error: eventError } = await supabase
-      .from('events').select('attendance_period_id').eq('id', eventId).maybeSingle();
+    const { data: event, error: eventError } = await supabase.from('events')
+      .select('attendance_period_id').eq('id', eventId).maybeSingle();
     if (eventError) throw eventError;
-    if (!event?.attendance_period_id) return null;
-    const { data: visitor, error: visitorError } = await supabase
-      .from('attendance_permanent_visitors').select('id, period_id, full_name')
-      .eq('period_id', event.attendance_period_id).maybeSingle();
+    const { data: visitor, error: visitorError } = await supabase.from('attendance_visitors')
+      .select('id, event_id, full_name, lodge, notes, created_at')
+      .eq('event_id', eventId).eq('lodge', PERMANENT_VISITOR_MARKER).maybeSingle();
     if (visitorError) throw visitorError;
     if (!visitor) return null;
-    const { data: record, error: recordError } = await supabase
-      .from('attendance_permanent_visitor_records').select('attended')
-      .eq('permanent_visitor_id', visitor.id).eq('event_id', eventId).maybeSingle();
-    if (recordError) throw recordError;
     return {
       id: visitor.id,
-      periodId: visitor.period_id,
+      periodId: event?.attendance_period_id || eventId,
       fullName: visitor.full_name,
       eventId,
-      attended: record?.attended,
+      attended: visitor.notes === 'permanent_attended:true' ? true : visitor.notes === 'permanent_attended:false' ? false : undefined,
     };
   },
 
@@ -72,12 +69,32 @@ export const attendanceService = {
       .select('attendance_period_id').eq('id', eventId).single();
     if (eventError) throw eventError;
     if (!event.attendance_period_id) throw new Error('La tenida no pertenece a un período de control.');
-    const { data, error } = await supabase.from('attendance_permanent_visitors')
-      .upsert({ period_id: event.attendance_period_id, full_name: fullName.trim(), created_by: user.id || null }, { onConflict: 'period_id' })
-      .select('id, period_id, full_name').single();
-    if (error) throw error;
-    await auditService.log('CONFIGURACION_GRAN_VISITADOR_PERMANENTE', 'attendance_permanent_visitors', data.id, user, { fullName: data.full_name });
-    return { id: data.id, periodId: data.period_id, fullName: data.full_name, eventId };
+    const { data: events, error: eventsError } = await supabase.from('events')
+      .select('id, attendance_period_id').eq('attendance_period_id', event.attendance_period_id);
+    if (eventsError) throw eventsError;
+    const targetEventIds = Array.from(new Set([eventId, ...(events || []).map((item) => item.id)]));
+    const { data: existing, error: existingError } = await supabase.from('attendance_visitors')
+      .select('id, event_id, notes').in('event_id', targetEventIds).eq('lodge', PERMANENT_VISITOR_MARKER);
+    if (existingError) throw existingError;
+    const existingByEvent = new Map((existing || []).map((item) => [item.event_id, item]));
+    for (const targetEventId of targetEventIds) {
+      const current = existingByEvent.get(targetEventId);
+      if (current) {
+        const { error } = await supabase.from('attendance_visitors').update({ full_name: fullName.trim() }).eq('id', current.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('attendance_visitors').insert({
+          event_id: targetEventId,
+          full_name: fullName.trim(),
+          lodge: PERMANENT_VISITOR_MARKER,
+          degree: 'maestro',
+          created_by: user.id || null,
+        });
+        if (error) throw error;
+      }
+    }
+    await auditService.log('CONFIGURACION_GRAN_VISITADOR_PERMANENTE', 'attendance_visitors', eventId, user, { fullName: fullName.trim() });
+    return { id: existingByEvent.get(eventId)?.id || `permanent-${eventId}`, periodId: event.attendance_period_id, fullName: fullName.trim(), eventId };
   },
 
   async setPermanentVisitorAttendance(
@@ -88,15 +105,11 @@ export const attendanceService = {
     const visitor = await this.getPermanentVisitorForEvent(eventId);
     if (!visitor) throw new Error('Primero configure el nombre del Gran Visitador Permanente.');
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
-    const { error } = await supabase.from('attendance_permanent_visitor_records').upsert({
-      permanent_visitor_id: visitor.id,
-      event_id: eventId,
-      attended,
-      updated_by: user.id || null,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'permanent_visitor_id,event_id' });
+    const { error } = await supabase.from('attendance_visitors').update({
+      notes: attended ? 'permanent_attended:true' : 'permanent_attended:false',
+    }).eq('id', visitor.id).eq('lodge', PERMANENT_VISITOR_MARKER);
     if (error) throw error;
-    await auditService.log('ASISTENCIA_GRAN_VISITADOR_PERMANENTE', 'attendance_permanent_visitor_records', eventId, user, { attended, visitorId: visitor.id });
+    await auditService.log('ASISTENCIA_GRAN_VISITADOR_PERMANENTE', 'attendance_visitors', visitor.id, user, { eventId, attended });
   },
 
   async getAttendanceForEvent(
@@ -109,7 +122,7 @@ export const attendanceService = {
         const { data, error } = await supabase.from('attendance').select('*').eq('event_id', eventId).eq('segment_id', segmentId);
         if (error) throw error;
         if (data) {
-          return data.map((d) => ({
+          return data.filter((d) => d.lodge !== PERMANENT_VISITOR_MARKER).map((d) => ({
             id: d.id,
             eventId: d.event_id,
             segmentId: d.segment_id,

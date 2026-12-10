@@ -1513,7 +1513,7 @@ export function AttendancePage() {
         </div>
 
         {/* Sección de Hermanos Visitantes */}
-        <div className="rounded-xl border border-border bg-surface shadow-card p-4 sm:p-5 flex flex-col justify-between">
+        <div className="hidden rounded-xl border border-border bg-surface shadow-card p-4 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
               <h3 className="font-serif text-base font-bold text-ink">QQ.·. HH.·. Visitantes</h3>
