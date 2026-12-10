@@ -780,7 +780,7 @@ export function AttendancePage() {
         <PageHeader
           title="Control de Asistencia"
           subtitle={canManageAttendance
-            ? 'Toma y registro de hermanos activos y del Gran Visitador Permanente'
+            ? 'Toma y registro de hermanos activos'
             : 'Confirma tu asistencia o presenta una excusa. La asistencia oficial la registra Secretaría.'}
         />
 
@@ -814,18 +814,16 @@ export function AttendancePage() {
         )}
 
         {canManageAttendance && (
-          <section className="w-full rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 shadow-card sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <section className="w-full rounded-xl border border-primary/20 bg-primary/[0.03] px-4 py-3 shadow-card sm:px-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="font-serif text-lg font-bold text-ink">Gran Visitador Permanente</h2>
-                <p className="mt-1 text-xs text-ink-muted">
-                  Configure el nombre una vez para el período y luego marque su asistencia en cada tenida.
-                </p>
+                <h2 className="font-serif text-base font-bold text-ink">Gran Visitador Permanente</h2>
+                <p className="mt-0.5 text-[11px] text-ink-muted">Configure el nombre del período.</p>
               </div>
-              <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[420px] sm:flex-row sm:items-end">
+              <div className="flex w-full gap-2 sm:w-auto sm:min-w-[390px] sm:items-end">
                 <div className="flex-1">
                   <AppleInput
-                    label="Nombre completo"
+                    label="Nombre"
                     value={permanentVisitorName}
                     onChange={(event) => setPermanentVisitorName(event.target.value)}
                     placeholder="Ej. Q.·. H.·. Juan Pérez"
@@ -835,13 +833,13 @@ export function AttendancePage() {
                   type="button"
                   onClick={() => void handleSavePermanentVisitorName()}
                   disabled={isSavingPermanentVisitor || !permanentVisitorName.trim() || !permanentVisitorConfigEvent}
-                  className="min-h-[42px] rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-pressed disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-[38px] rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-pressed disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSavingPermanentVisitor ? 'Guardando…' : 'Guardar nombre'}
                 </button>
               </div>
             </div>
-            <div className="mt-3 text-xs">
+            <div className="mt-1 text-[11px]">
               {permanentVisitor ? (
                 <span className="font-semibold text-success">Configurado: {permanentVisitor.fullName}</span>
               ) : (
