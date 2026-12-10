@@ -273,6 +273,8 @@ export const attendanceService = {
     records: { memberId: string; status: AttendanceStatus; excuseReason?: string }[],
     user: { id?: string; email?: string }
   ): Promise<void> {
+    const invalidExcuse = records.find((record) => record.status === 'excusa' && !record.excuseReason?.trim());
+    if (invalidExcuse) throw new Error('Toda excusa debe tener un motivo antes de guardarse.');
     const now = new Date().toISOString();
     const updatedRecords: AttendanceRecord[] = records.map((r) => ({
       id: `att-${eventId}-${r.memberId}`,
@@ -430,19 +432,11 @@ export const attendanceService = {
     memberId: string,
     user: { id?: string; email?: string }
   ): Promise<void> {
-    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
-    const { error } = await supabase.from('attendance_responses').upsert({
-      event_id: eventId,
-      segment_id: segmentId,
-      member_id: memberId,
-      status: 'excusa',
-      excuse_reason: null,
-      submitted_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'event_id,segment_id,member_id' });
-    if (error) throw error;
-    await auditService.log('REGISTRO_EXCUSA', 'attendance_responses', eventId, user, { memberId });
-    notifyAttendanceChanged(eventId);
+    void eventId;
+    void segmentId;
+    void memberId;
+    void user;
+    throw new Error('No se puede guardar una excusa sin motivo.');
   },
 
   async addVisitor(
