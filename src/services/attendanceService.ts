@@ -94,7 +94,18 @@ export const attendanceService = {
       }
     }
     await auditService.log('CONFIGURACION_GRAN_VISITADOR_PERMANENTE', 'attendance_visitors', eventId, user, { fullName: fullName.trim() });
-    return { id: existingByEvent.get(eventId)?.id || `permanent-${eventId}`, periodId: event.attendance_period_id, fullName: fullName.trim(), eventId };
+    // Recuperar el registro real después de insertar para que marcar
+    // asistencia inmediatamente después de configurar el nombre no use un
+    // identificador provisional.
+    const { data: savedVisitor, error: savedVisitorError } = await supabase.from('attendance_visitors')
+      .select('id')
+      .eq('event_id', eventId)
+      .eq('lodge', PERMANENT_VISITOR_MARKER)
+      .limit(1)
+      .maybeSingle();
+    if (savedVisitorError) throw savedVisitorError;
+    if (!savedVisitor) throw new Error('No se pudo recuperar el Gran Visitador Permanente guardado.');
+    return { id: savedVisitor.id, periodId: event.attendance_period_id, fullName: fullName.trim(), eventId };
   },
 
   async setPermanentVisitorAttendance(

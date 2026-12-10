@@ -772,7 +772,7 @@ export function AttendancePage() {
         <PageHeader
           title="Control de Asistencia"
           subtitle={canManageAttendance
-            ? 'Toma y registro de hermanos activos y visitantes del orbe'
+            ? 'Toma y registro de hermanos activos y del Gran Visitador Permanente'
             : 'Confirma tu asistencia o presenta una excusa. La asistencia oficial la registra Secretaría.'}
         />
 
@@ -1446,7 +1446,7 @@ export function AttendancePage() {
         </div>
 
         {/* Gran Visitador Permanente */}
-        <div className="rounded-xl border border-primary/20 bg-primary/[0.03] shadow-card p-4 sm:p-5 flex flex-col justify-between">
+        <div className="order-first lg:col-span-3 rounded-xl border border-primary/20 bg-primary/[0.03] shadow-card p-4 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="border-b border-primary/15 pb-3 mb-4">
               <h3 className="font-serif text-base font-bold text-ink">Gran Visitador Permanente</h3>
