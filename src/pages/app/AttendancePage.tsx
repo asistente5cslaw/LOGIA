@@ -118,6 +118,11 @@ export function AttendancePage() {
       setMeetings(attendanceEvents);
       setMembers(memList);
       setAttendanceHistory(history);
+      if (canManageAttendance && attendanceEvents[0]) {
+        const configuredPermanentVisitor = await attendanceService.getPermanentVisitorForEvent(attendanceEvents[0].id).catch(() => null);
+        setPermanentVisitor(configuredPermanentVisitor);
+        setPermanentVisitorName(configuredPermanentVisitor?.fullName || '');
+      }
       setLoadError(null);
     } catch {
       toast.error('Error al cargar datos de asistencia');
@@ -225,8 +230,6 @@ export function AttendancePage() {
     if (!selectedEventId) {
       setAttendanceMap({});
       setVisitors([]);
-      setPermanentVisitor(null);
-      setPermanentVisitorName('');
       setSelectedSegmentId('');
       return;
     }
@@ -284,6 +287,11 @@ export function AttendancePage() {
   const selectedEvent = useMemo(() => {
     return meetings.find((m) => m.id === selectedEventId);
   }, [meetings, selectedEventId]);
+
+  const permanentVisitorConfigEvent = useMemo(
+    () => selectedEvent || meetings[0],
+    [meetings, selectedEvent],
+  );
 
   const sameDayMeetings = useMemo(() => (
     selectedEvent
@@ -671,13 +679,13 @@ export function AttendancePage() {
   };
 
   const handleSavePermanentVisitorName = async () => {
-    if (!selectedEventId || !permanentVisitorName.trim()) {
+    if (!permanentVisitorConfigEvent?.id || !permanentVisitorName.trim()) {
       toast.error('Coloque el nombre del Gran Visitador Permanente.');
       return;
     }
     setIsSavingPermanentVisitor(true);
     try {
-      const saved = await attendanceService.savePermanentVisitorName(selectedEventId, permanentVisitorName, {
+      const saved = await attendanceService.savePermanentVisitorName(permanentVisitorConfigEvent.id, permanentVisitorName, {
         id: user?.id,
         email: user?.email,
       });
@@ -692,9 +700,9 @@ export function AttendancePage() {
   };
 
   const handlePermanentVisitorAttendance = async (attended: boolean) => {
-    if (!selectedEventId || !permanentVisitor) return;
+    if (!permanentVisitorConfigEvent?.id || !permanentVisitor) return;
     try {
-      await attendanceService.setPermanentVisitorAttendance(selectedEventId, attended, {
+      await attendanceService.setPermanentVisitorAttendance(permanentVisitorConfigEvent.id, attended, {
         id: user?.id,
         email: user?.email,
       });
@@ -803,6 +811,44 @@ export function AttendancePage() {
             </p>
             <p className="mt-2 text-[11px] font-semibold text-primary">Ver tenidas presentes y ausentes →</p>
           </button>
+        )}
+
+        {canManageAttendance && (
+          <section className="w-full rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 shadow-card sm:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="font-serif text-lg font-bold text-ink">Gran Visitador Permanente</h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Configure el nombre una vez para el período y luego marque su asistencia en cada tenida.
+                </p>
+              </div>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[420px] sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <AppleInput
+                    label="Nombre completo"
+                    value={permanentVisitorName}
+                    onChange={(event) => setPermanentVisitorName(event.target.value)}
+                    placeholder="Ej. Q.·. H.·. Juan Pérez"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSavePermanentVisitorName()}
+                  disabled={isSavingPermanentVisitor || !permanentVisitorName.trim() || !permanentVisitorConfigEvent}
+                  className="min-h-[42px] rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-pressed disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSavingPermanentVisitor ? 'Guardando…' : 'Guardar nombre'}
+                </button>
+              </div>
+            </div>
+            <div className="mt-3 text-xs">
+              {permanentVisitor ? (
+                <span className="font-semibold text-success">Configurado: {permanentVisitor.fullName}</span>
+              ) : (
+                <span className="text-amber-700">Todavía no se ha configurado para este período.</span>
+              )}
+            </div>
+          </section>
         )}
 
         {canManageAttendance && selectedEventId && (
@@ -1446,7 +1492,7 @@ export function AttendancePage() {
         </div>
 
         {/* Gran Visitador Permanente */}
-        <div className="order-first lg:col-span-3 rounded-xl border border-primary/20 bg-primary/[0.03] shadow-card p-4 sm:p-5 flex flex-col justify-between">
+        <div className="hidden order-first lg:col-span-3 rounded-xl border border-primary/20 bg-primary/[0.03] shadow-card p-4 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="border-b border-primary/15 pb-3 mb-4">
               <h3 className="font-serif text-base font-bold text-ink">Gran Visitador Permanente</h3>
