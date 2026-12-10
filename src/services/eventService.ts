@@ -116,6 +116,7 @@ export const eventService = {
             createdBy: d.created_by,
             createdAt: d.created_at,
             updatedAt: d.updated_at,
+            attendancePeriodId: d.attendance_period_id || undefined,
             degreeSegments: segments.filter((segment) => segment.eventId === d.id),
           }));
     }

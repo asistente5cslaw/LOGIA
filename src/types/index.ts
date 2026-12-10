@@ -78,6 +78,7 @@ export interface Member {
   deletedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  attendancePeriodId?: string;
   // Estado de revisión de identidad; los campos selfie se conservan por compatibilidad histórica.
   identityVerified?: boolean;
   identityStatus?: 'pending' | 'verified' | 'rejected' | 'not_started';
@@ -305,6 +306,14 @@ export interface VisitorAttendance {
   degree?: MasonicDegree;
   notes?: string;
   createdAt: string;
+}
+
+export interface PermanentVisitorAttendance {
+  id: string;
+  periodId: string;
+  fullName: string;
+  eventId: string;
+  attended?: boolean;
 }
 
 export interface LodgeSettings {

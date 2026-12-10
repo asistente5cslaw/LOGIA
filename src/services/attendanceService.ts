@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import type { AttendanceRecord, AttendanceResponse, VisitorAttendance, AttendanceStatus, LodgeEvent } from '@/types';
+import type { AttendanceRecord, AttendanceResponse, VisitorAttendance, PermanentVisitorAttendance, AttendanceStatus, LodgeEvent } from '@/types';
 import { auditService } from './auditService';
 
 async function notifyAttendanceResponse(
@@ -37,6 +37,68 @@ const notifyAttendanceChanged = (eventId: string) => {
 };
 
 export const attendanceService = {
+  async getPermanentVisitorForEvent(eventId: string): Promise<PermanentVisitorAttendance | null> {
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { data: event, error: eventError } = await supabase
+      .from('events').select('attendance_period_id').eq('id', eventId).maybeSingle();
+    if (eventError) throw eventError;
+    if (!event?.attendance_period_id) return null;
+    const { data: visitor, error: visitorError } = await supabase
+      .from('attendance_permanent_visitors').select('id, period_id, full_name')
+      .eq('period_id', event.attendance_period_id).maybeSingle();
+    if (visitorError) throw visitorError;
+    if (!visitor) return null;
+    const { data: record, error: recordError } = await supabase
+      .from('attendance_permanent_visitor_records').select('attended')
+      .eq('permanent_visitor_id', visitor.id).eq('event_id', eventId).maybeSingle();
+    if (recordError) throw recordError;
+    return {
+      id: visitor.id,
+      periodId: visitor.period_id,
+      fullName: visitor.full_name,
+      eventId,
+      attended: record?.attended,
+    };
+  },
+
+  async savePermanentVisitorName(
+    eventId: string,
+    fullName: string,
+    user: { id?: string; email?: string },
+  ): Promise<PermanentVisitorAttendance> {
+    if (!fullName.trim()) throw new Error('El nombre del Gran Visitador Permanente es obligatorio.');
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { data: event, error: eventError } = await supabase.from('events')
+      .select('attendance_period_id').eq('id', eventId).single();
+    if (eventError) throw eventError;
+    if (!event.attendance_period_id) throw new Error('La tenida no pertenece a un período de control.');
+    const { data, error } = await supabase.from('attendance_permanent_visitors')
+      .upsert({ period_id: event.attendance_period_id, full_name: fullName.trim(), created_by: user.id || null }, { onConflict: 'period_id' })
+      .select('id, period_id, full_name').single();
+    if (error) throw error;
+    await auditService.log('CONFIGURACION_GRAN_VISITADOR_PERMANENTE', 'attendance_permanent_visitors', data.id, user, { fullName: data.full_name });
+    return { id: data.id, periodId: data.period_id, fullName: data.full_name, eventId };
+  },
+
+  async setPermanentVisitorAttendance(
+    eventId: string,
+    attended: boolean,
+    user: { id?: string; email?: string },
+  ): Promise<void> {
+    const visitor = await this.getPermanentVisitorForEvent(eventId);
+    if (!visitor) throw new Error('Primero configure el nombre del Gran Visitador Permanente.');
+    if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
+    const { error } = await supabase.from('attendance_permanent_visitor_records').upsert({
+      permanent_visitor_id: visitor.id,
+      event_id: eventId,
+      attended,
+      updated_by: user.id || null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'permanent_visitor_id,event_id' });
+    if (error) throw error;
+    await auditService.log('ASISTENCIA_GRAN_VISITADOR_PERMANENTE', 'attendance_permanent_visitor_records', eventId, user, { attended, visitorId: visitor.id });
+  },
+
   async getAttendanceForEvent(
     eventId: string,
     segmentId: string,
