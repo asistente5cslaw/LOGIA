@@ -156,6 +156,17 @@ export const attendanceService = {
         const { data, error } = await supabase.from('attendance').select('*').eq('event_id', eventId).eq('segment_id', segmentId);
         if (error) throw error;
         if (data) {
+          const responseReasons: Record<string, string> = {};
+          if (viewer?.canViewExcuseReasons || viewer?.memberId) {
+            const { data: responses } = await supabase
+              .from('attendance_responses')
+              .select('member_id, excuse_reason')
+              .eq('event_id', eventId)
+              .eq('segment_id', segmentId);
+            (responses || []).forEach((response) => {
+              if (response.excuse_reason?.trim()) responseReasons[response.member_id] = response.excuse_reason.trim();
+            });
+          }
           return data.filter((d) => d.lodge !== PERMANENT_VISITOR_MARKER).map((d) => ({
             id: d.id,
             eventId: d.event_id,
@@ -166,7 +177,7 @@ export const attendanceService = {
             updatedAt: d.updated_at,
             excuseReason:
               viewer?.canViewExcuseReasons || d.member_id === viewer?.memberId
-                ? (d.excuse_reason || undefined)
+                ? (d.excuse_reason?.trim() || responseReasons[d.member_id] || undefined)
                 : undefined,
             excuseSubmittedAt: d.excuse_submitted_at || undefined,
           }));
@@ -209,13 +220,24 @@ export const attendanceService = {
     if (!viewer?.canViewAll && viewer?.memberId) query = query.eq('member_id', viewer.memberId);
     const { data, error } = await query;
     if (error) throw error;
+    const officialReasons: Record<string, string> = {};
+    if (viewer?.canViewAll || viewer?.memberId) {
+      const { data: officialAttendance } = await supabase
+        .from('attendance')
+        .select('member_id, excuse_reason')
+        .eq('event_id', eventId)
+        .eq('segment_id', segmentId);
+      (officialAttendance || []).forEach((record) => {
+        if (record.excuse_reason?.trim()) officialReasons[record.member_id] = record.excuse_reason.trim();
+      });
+    }
     return (data || []).map((d) => ({
       id: d.id,
       eventId: d.event_id,
       segmentId: d.segment_id,
       memberId: d.member_id,
       status: d.status,
-      excuseReason: d.excuse_reason || undefined,
+      excuseReason: d.excuse_reason?.trim() || officialReasons[d.member_id] || undefined,
       submittedAt: d.submitted_at,
       updatedAt: d.updated_at,
     }));
