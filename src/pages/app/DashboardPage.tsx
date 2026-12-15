@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppleDialog } from '@/components/shared/AppleDialog';
@@ -7,7 +7,7 @@ import { eventService } from '@/services/eventService';
 import { attendanceService } from '@/services/attendanceService';
 import { balanceService } from '@/services/balanceService';
 import { getBodyById } from '@/data/bodiesData';
-import type { LodgeEvent, EventConflict, Member } from '@/types';
+import type { LodgeEvent, EventConflict, Member, AttendanceStatus } from '@/types';
 import {
   Users,
   CalendarDays,
@@ -18,10 +18,11 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { AppleEmoji } from '@/components/shared/AppleEmoji';
-import { formatDateTimeSpanish } from '@/lib/dateUtils';
+import { formatDateSpanish, formatDateTimeSpanish, formatTime12 } from '@/lib/dateUtils';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/shared/ErrorState';
+import { Modal } from '@/components/shared/Modal';
 import {
   calculateDashboardStats,
   getEventCategory,
@@ -42,6 +43,8 @@ export function DashboardPage() {
   const [savingHomeAttendance, setSavingHomeAttendance] = useState(false);
   const [ownPendingBalance, setOwnPendingBalance] = useState<{ amount: number; currency: 'PAB' | 'USD'; notes?: string } | null>(null);
   const [ownAttendancePercentage, setOwnAttendancePercentage] = useState(0);
+  const [ownAttendanceHistory, setOwnAttendanceHistory] = useState<Pick<import('@/types').AttendanceRecord, 'eventId' | 'memberId' | 'status'>[]>([]);
+  const [showOwnAttendanceModal, setShowOwnAttendanceModal] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const canResolveConflicts = hasPermission('manage_events');
   const canViewOperationalSummary = user?.profile?.roleId === 'sec' || user?.profile?.roleId === 'adm';
@@ -94,6 +97,7 @@ export function DashboardPage() {
             setOwnPendingBalance(balance ? { amount: balance.amount, currency: balance.currency, notes: balance.notes } : null);
           }
           if (attendanceHistoryResult.status === 'fulfilled') {
+            setOwnAttendanceHistory(attendanceHistoryResult.value);
             const completed = evList.filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada');
             const completedIds = new Set(completed.map((event) => event.id));
             const present = attendanceHistoryResult.value.filter((record) => record.memberId === ownMemberId && record.status === 'presente' && completedIds.has(record.eventId)).length;
@@ -129,6 +133,7 @@ export function DashboardPage() {
         setHomeExcuseSaved(false);
         setOwnPendingBalance(null);
         setOwnAttendancePercentage(0);
+        setOwnAttendanceHistory([]);
       }
 
     } catch (e) {
@@ -179,6 +184,24 @@ export function DashboardPage() {
   const upcomingActivitiesList = upcomingActivities
     .filter((event) => event.id !== nextMeeting?.id)
     .slice(0, 3);
+  const ownAttendanceDetails = useMemo(() => {
+    if (!ownMemberId) return [] as { event: LodgeEvent; status: AttendanceStatus }[];
+    const completedMeetings = events
+      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+      .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
+    const statusByEvent = new Map<string, AttendanceStatus>();
+    ownAttendanceHistory.forEach((record) => {
+      if (record.memberId !== ownMemberId) return;
+      const previous = statusByEvent.get(record.eventId);
+      if (!previous || record.status === 'presente') statusByEvent.set(record.eventId, record.status);
+    });
+    return completedMeetings.map((event) => ({ event, status: statusByEvent.get(event.id) || 'ausente' as AttendanceStatus }));
+  }, [ownAttendanceHistory, events, ownMemberId]);
+  const ownAttendanceCounts = useMemo(() => ({
+    presente: ownAttendanceDetails.filter((item) => item.status === 'presente').length,
+    ausente: ownAttendanceDetails.filter((item) => item.status === 'ausente').length,
+    excusa: ownAttendanceDetails.filter((item) => item.status === 'excusa').length,
+  }), [ownAttendanceDetails]);
 
   const handleHomeAttendance = async (status: 'presente' | 'excusa') => {
     if (
@@ -441,6 +464,30 @@ export function DashboardPage() {
         </div>
       )}
 
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <button type="button" onClick={() => setShowOwnAttendanceModal(true)} className="group rounded-2xl border border-border/80 bg-white p-4 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink-muted group-hover:text-primary">Mi asistencia a tenidas UF21</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckSquare className="h-4 w-4" /></div>
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-primary">{ownAttendancePercentage}%</p>
+          <span className="mt-0.5 block text-[11px] text-ink-muted">Ver detalle de presentes y ausentes</span>
+        </button>
+        <div className="rounded-2xl border border-border/80 bg-white p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink-muted">Saldo pendiente</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700"><WalletCards className="h-4 w-4" /></div>
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-ink">{ownPendingBalance ? `US$ ${ownPendingBalance.amount.toFixed(2)}` : 'Sin saldo registrado'}</p>
+          {ownPendingBalance?.notes ? (
+            <p className="mt-1 text-xs text-ink-secondary">{ownPendingBalance.notes}</p>
+          ) : (
+            <span className="mt-0.5 block text-[11px] text-ink-muted">Sin nota registrada</span>
+          )}
+          <span className="mt-1 block text-[11px] text-ink-muted">Información visible únicamente para ti</span>
+        </div>
+      </div>
+
       {/* Próximas tenidas y reuniones */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -486,24 +533,45 @@ export function DashboardPage() {
         )}
       </section>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Link to="/app/asistencia" className="group rounded-2xl border border-border/80 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted group-hover:text-primary">Mi asistencia a tenidas UF21</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckSquare className="h-4 w-4" /></div>
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold text-primary">{ownAttendancePercentage}%</p>
-          <span className="mt-0.5 block text-[11px] text-ink-muted">Ver detalle de presentes y ausentes</span>
-        </Link>
-        <div className="rounded-2xl border border-border/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">Saldo pendiente</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700"><WalletCards className="h-4 w-4" /></div>
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold text-ink">{ownPendingBalance ? `${ownPendingBalance.currency} ${ownPendingBalance.amount.toFixed(2)}` : 'Sin saldo registrado'}</p>
-          <span className="mt-0.5 block text-[11px] text-ink-muted">Información visible únicamente para ti</span>
+      <Modal
+        isOpen={showOwnAttendanceModal}
+        onClose={() => setShowOwnAttendanceModal(false)}
+        title={`Asistencia de ${user?.displayName || 'usuario'}`}
+        subtitle="Detalle de las tenidas celebradas y su registro oficial."
+        maxWidth="lg"
+      >
+        <div className="mb-3 flex items-center justify-between rounded-xl bg-primary/[0.05] px-3 py-2.5">
+          <span className="text-xs text-ink-secondary">Porcentaje de asistencia</span>
+          <span className="text-lg font-bold text-primary">{ownAttendancePercentage}%</span>
         </div>
-      </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {([
+            ['presente', 'Presentes'],
+            ['ausente', 'Ausentes'],
+            ['excusa', 'Excusas'],
+          ] as const).map(([status, label]) => (
+            <div key={status} className="rounded-xl border border-border bg-surface px-3 py-2 text-center">
+              <p className="text-[11px] text-ink-muted">{label}</p>
+              <p className="mt-0.5 text-lg font-bold text-ink">{ownAttendanceCounts[status]}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+          {ownAttendanceDetails.length === 0 ? (
+            <p className="py-8 text-center text-xs text-ink-muted">Aún no hay tenidas UF21 celebradas registradas.</p>
+          ) : ownAttendanceDetails.map(({ event, status }) => (
+            <div key={event.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-ink">{event.title}</p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">{formatDateSpanish(event.startDate)}{event.startTime ? ` · ${formatTime12(event.startTime)}` : ''}</p>
+              </div>
+              <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase ${status === 'presente' ? 'bg-success/15 text-success' : status === 'excusa' ? 'bg-amber-100 text-amber-800' : 'bg-destructive/10 text-destructive'}`}>
+                {status === 'presente' ? 'Presente' : status === 'excusa' ? 'Excusa' : 'Ausente'}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       {/* Resumen Operativo y Cuadro Institucional: solo Secretaría y Administración */}
       {canViewOperationalSummary && <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

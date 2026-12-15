@@ -64,7 +64,7 @@ export function BalancesPage() {
     }
     setSavingId(member.id);
     try {
-      const saved = await balanceService.saveBalance(member.id, amount, 'PAB', draft.notes, { id: user?.id, email: user?.email });
+      const saved = await balanceService.saveBalance(member.id, amount, 'USD', draft.notes, { id: user?.id, email: user?.email });
       setBalances((current) => [...current.filter((balance) => balance.memberId !== member.id), saved]);
       toast.success(`Saldo de ${member.firstName} actualizado.`);
     } catch (error) {

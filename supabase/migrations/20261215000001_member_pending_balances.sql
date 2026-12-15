@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS public.member_pending_balances (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   member_id UUID NOT NULL UNIQUE REFERENCES public.members(id) ON DELETE CASCADE,
   amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
-  currency TEXT NOT NULL DEFAULT 'PAB' CHECK (currency IN ('PAB', 'USD')),
+  currency TEXT NOT NULL DEFAULT 'USD' CHECK (currency IN ('PAB', 'USD')),
   notes TEXT,
   updated_by UUID REFERENCES auth.users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS public.member_pending_balances (
 );
 
 CREATE INDEX IF NOT EXISTS idx_member_pending_balances_member ON public.member_pending_balances(member_id);
+
+ALTER TABLE public.member_pending_balances ALTER COLUMN currency SET DEFAULT 'USD';
+UPDATE public.member_pending_balances SET currency = 'USD' WHERE currency = 'PAB';
 
 ALTER TABLE public.member_pending_balances ENABLE ROW LEVEL SECURITY;
 
