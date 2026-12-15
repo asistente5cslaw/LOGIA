@@ -5,6 +5,7 @@ import { useAppleDialog } from '@/components/shared/AppleDialog';
 import { memberService } from '@/services/memberService';
 import { eventService } from '@/services/eventService';
 import { attendanceService } from '@/services/attendanceService';
+import { balanceService } from '@/services/balanceService';
 import { getBodyById } from '@/data/bodiesData';
 import type { LodgeEvent, EventConflict, Member } from '@/types';
 import {
@@ -13,6 +14,8 @@ import {
   MapPin,
   AlertTriangle,
   ArrowRight,
+  CheckSquare,
+  WalletCards,
 } from 'lucide-react';
 import { AppleEmoji } from '@/components/shared/AppleEmoji';
 import { formatDateTimeSpanish } from '@/lib/dateUtils';
@@ -37,8 +40,11 @@ export function DashboardPage() {
   const [homeExcuseDraft, setHomeExcuseDraft] = useState('');
   const [homeExcuseSaved, setHomeExcuseSaved] = useState(false);
   const [savingHomeAttendance, setSavingHomeAttendance] = useState(false);
+  const [ownPendingBalance, setOwnPendingBalance] = useState<{ amount: number; currency: 'PAB' | 'USD'; notes?: string } | null>(null);
+  const [ownAttendancePercentage, setOwnAttendancePercentage] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const canResolveConflicts = hasPermission('manage_events');
+  const canViewOperationalSummary = user?.profile?.roleId === 'sec' || user?.profile?.roleId === 'adm';
   const loadDashboardData = useCallback(async () => {
     try {
       const [membersResult, eventsResult, conflictsResult] = await Promise.allSettled([
@@ -79,6 +85,20 @@ export function DashboardPage() {
       setOwnMemberId(ownMemberId || null);
       if (ownMemberId) {
         try {
+          const [ownBalanceResult, attendanceHistoryResult] = await Promise.allSettled([
+            balanceService.getOwnBalance(ownMemberId),
+            attendanceService.getAttendanceHistory(),
+          ]);
+          if (ownBalanceResult.status === 'fulfilled') {
+            const balance = ownBalanceResult.value;
+            setOwnPendingBalance(balance ? { amount: balance.amount, currency: balance.currency, notes: balance.notes } : null);
+          }
+          if (attendanceHistoryResult.status === 'fulfilled') {
+            const completed = evList.filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada');
+            const completedIds = new Set(completed.map((event) => event.id));
+            const present = attendanceHistoryResult.value.filter((record) => record.memberId === ownMemberId && record.status === 'presente' && completedIds.has(record.eventId)).length;
+            setOwnAttendancePercentage(completed.length ? Math.round((present / completed.length) * 100) : 0);
+          }
           if (upcomingNext && (upcomingNext.status === 'programada' || upcomingNext.status === 'convocada')) {
             const segmentId = upcomingNext.degreeSegments?.[0]?.id;
             const records = segmentId
@@ -107,6 +127,8 @@ export function DashboardPage() {
         setHomeAttendanceStatus(null);
         setHomeExcuseDraft('');
         setHomeExcuseSaved(false);
+        setOwnPendingBalance(null);
+        setOwnAttendancePercentage(0);
       }
 
     } catch (e) {
@@ -464,8 +486,27 @@ export function DashboardPage() {
         )}
       </section>
 
-      {/* Resumen Operativo y Cuadro Institucional */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Link to="/app/asistencia" className="group rounded-2xl border border-border/80 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink-muted group-hover:text-primary">Mi asistencia a tenidas UF21</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckSquare className="h-4 w-4" /></div>
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-primary">{ownAttendancePercentage}%</p>
+          <span className="mt-0.5 block text-[11px] text-ink-muted">Ver detalle de presentes y ausentes</span>
+        </Link>
+        <div className="rounded-2xl border border-border/80 bg-white p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink-muted">Saldo pendiente</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700"><WalletCards className="h-4 w-4" /></div>
+          </div>
+          <p className="mt-2 font-serif text-2xl font-bold text-ink">{ownPendingBalance ? `${ownPendingBalance.currency} ${ownPendingBalance.amount.toFixed(2)}` : 'Sin saldo registrado'}</p>
+          <span className="mt-0.5 block text-[11px] text-ink-muted">Información visible únicamente para ti</span>
+        </div>
+      </div>
+
+      {/* Resumen Operativo y Cuadro Institucional: solo Secretaría y Administración */}
+      {canViewOperationalSummary && <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Miembros Activos */}
         <Link
           to="/app/miembros"
@@ -514,7 +555,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-ink-muted mt-0.5 block">Masónicas y fraternales</span>
         </Link>
 
-      </div>
+      </div>}
     </div>
   );
 }

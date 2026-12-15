@@ -281,6 +281,16 @@ export interface AttendancePercentage {
   recordedMeetings: number;
 }
 
+export interface MemberPendingBalance {
+  id: string;
+  memberId: string;
+  amount: number;
+  currency: 'PAB' | 'USD';
+  notes?: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export interface BienGeneralMessage {
   id: string;
   senderId: string;

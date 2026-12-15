@@ -16,6 +16,7 @@ import { SettingsPage } from '@/pages/app/SettingsPage';
 import { NotificationsPage } from '@/pages/app/NotificationsPage';
 import { BienGeneralPage } from '@/pages/app/BienGeneralPage';
 import { ConvocationsPage } from '@/pages/app/ConvocationsPage';
+import { BalancesPage } from '@/pages/app/BalancesPage';
 import { ErrorPage } from '@/pages/ErrorPage';
 
 export const router = createBrowserRouter([
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
       { path: 'ajustes', element: <SettingsPage /> },
       { path: 'notificaciones', element: <NotificationsPage /> },
       { path: 'bien-general', element: <BienGeneralPage /> },
+      { path: 'saldos', element: <BalancesPage /> },
     ],
   },
   // Catch-all: cualquier ruta desconocida

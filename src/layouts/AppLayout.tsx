@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Megaphone,
   MoreHorizontal,
+  WalletCards,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -75,13 +76,19 @@ export function AppLayout() {
 
   const visibleDesktopNavItems = isIdentityRestricted
     ? desktopNavItems.filter((item) => item.to === '/app')
-    : desktopNavItems;
-  const visibleMobileNavItems = isIdentityRestricted
-    ? mobileNavItems.filter((item) => item.to === '/app')
+    : (user?.profile?.roleId === 'tes' || user?.profile?.roleId === 'adm')
+      ? [...desktopNavItems, { to: '/app/saldos', label: 'Saldos pendientes', icon: WalletCards, end: false }]
+      : desktopNavItems;
+  const baseMobileNavItems = (user?.profile?.roleId === 'tes' || user?.profile?.roleId === 'adm')
+    ? [...mobileNavItems, { to: '/app/saldos', label: 'Saldos pendientes', icon: WalletCards, end: false }]
     : mobileNavItems;
+  const visibleMobileNavItems = isIdentityRestricted
+    ? baseMobileNavItems.filter((item) => item.to === '/app')
+    : baseMobileNavItems;
   const mobilePrimaryPaths = new Set(['/app', '/app/calendario', '/app/actas', '/app/bien-general']);
   const mobilePrimaryNavItems = visibleMobileNavItems.filter((item) => mobilePrimaryPaths.has(item.to));
   const mobileMoreNavItems = visibleMobileNavItems.filter((item) => !mobilePrimaryPaths.has(item.to));
+  const canAccessBalances = user?.profile?.roleId === 'tes' || user?.profile?.roleId === 'adm';
   // Ajustes pertenece al cargo Administrador, no a un correo personal fijo.
   const canAccessSettings = user?.profile?.roleId === 'adm';
   const canAccessNotifications = user?.profile?.roleId === 'sec'
@@ -488,6 +495,11 @@ export function AppLayout() {
             {canAccessNotifications && (
               <NavLink to="/app/notificaciones" onClick={() => setIsMoreMenuOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors', isActive ? 'bg-primary/10 text-primary' : 'text-ink-secondary hover:bg-surface-container')}>
                 <Bell className="h-5 w-5 shrink-0" /><span>Notificaciones</span>
+              </NavLink>
+            )}
+            {canAccessBalances && (
+              <NavLink to="/app/saldos" onClick={() => setIsMoreMenuOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors', isActive ? 'bg-primary/10 text-primary' : 'text-ink-secondary hover:bg-surface-container')}>
+                <WalletCards className="h-5 w-5 shrink-0" /><span>Saldos pendientes</span>
               </NavLink>
             )}
           </div>
