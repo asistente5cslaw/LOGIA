@@ -198,11 +198,9 @@ export function AttendancePage() {
       setMemberResponses(responseMap);
       setMemberResponseReasons(responseReasons);
       setMemberResponseSubmittedAt(responseSubmitted);
-      const ownPendingExcuse = currentMembers.find(
-        (member) => isOwnMember(member) && responseMap[member.id] === 'excusa' && !responseSubmitted[member.id]
-      );
-      setEditingExcuseMemberId(ownPendingExcuse?.id || null);
-      setExcuseDraft(ownPendingExcuse ? '' : '');
+      // No modificar aquí el modal de excusa. Al seleccionar una actividad,
+      // esta carga ocurre después del clic del hermano y no debe cerrar el
+      // modal que acaba de abrirse.
       setVisitors(visList);
       const configuredPermanentVisitor = permanentVisitorResult.status === 'fulfilled' ? permanentVisitorResult.value : null;
       setPermanentVisitor(configuredPermanentVisitor);
@@ -395,12 +393,13 @@ export function AttendancePage() {
   }, [attendancePercentageSearch, members]);
 
   const memberMeetingCards = useMemo(() => {
-    const today = getLocalIsoDate();
+    const now = Date.now();
     return meetings
-      .filter((event) => (
-        (event.status === 'programada' || event.status === 'convocada')
-        && event.startDate >= today
-      ))
+      .filter((event) => {
+        if (event.status !== 'programada' && event.status !== 'convocada') return false;
+        const eventStart = new Date(`${event.startDate}T${event.startTime || '23:59:59'}-05:00`).getTime();
+        return !Number.isNaN(eventStart) && eventStart > now;
+      })
       .sort((a, b) => `${a.startDate}T${a.startTime || ''}`.localeCompare(`${b.startDate}T${b.startTime || ''}`));
   }, [meetings]);
 
@@ -458,6 +457,7 @@ export function AttendancePage() {
   const handleStatusToggle = (memberId: string, status: AttendanceStatus) => {
     if (!canManageAttendance) return;
     if (status === 'excusa') {
+      if (editingExcuseMemberId === memberId) return;
       setEditingExcuseMemberId(memberId);
       setExcuseDraft(excuseReasons[memberId] || memberResponseReasons[memberId] || '');
       return;
@@ -481,6 +481,7 @@ export function AttendancePage() {
   const handleMemberResponseToggle = async (memberId: string, status: 'presente' | 'excusa') => {
     const member = members.find((candidate) => candidate.id === memberId);
     if (!member || !isOwnMember(member) || !selectedEventId || !selectedSegmentId) return;
+    if (status === 'excusa' && editingExcuseMemberId === memberId) return;
     try {
       if (status === 'presente') {
         await attendanceService.saveMemberConfirmation(selectedEventId, selectedSegmentId, memberId, {
@@ -510,6 +511,7 @@ export function AttendancePage() {
       toast.error('La reunión todavía no tiene un tramo de grado configurado.');
       return;
     }
+    if (status === 'excusa' && editingExcuseMemberId === member.id) return;
 
     setSelectedEventId(event.id);
     setSelectedSegmentId(segmentId);
@@ -1433,7 +1435,7 @@ export function AttendancePage() {
 
                     <button
                       type="button"
-                      disabled={!canManageAttendance && !isOwn}
+                      disabled={(!canManageAttendance && !isOwn) || editingExcuseMemberId === m.id}
                       onClick={() => canManageAttendance ? void handleStatusToggle(m.id, 'excusa') : void handleMemberResponseToggle(m.id, 'excusa')}
                       className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
                         currentStatus === 'excusa'

@@ -22,12 +22,14 @@ export const auditService = {
 
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     {
+        const { data: authData } = await supabase.auth.getUser();
+        const authenticatedUserId = user.id || authData.user?.id;
         const { error } = await supabase.from('audit_logs').insert({
           action,
           entity,
           entity_id: entityId,
-          user_id: user.id,
-          user_email: user.email,
+          user_id: authenticatedUserId,
+          user_email: user.email || authData.user?.email,
           details,
           created_at: record.createdAt,
         });
