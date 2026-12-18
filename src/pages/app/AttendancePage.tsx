@@ -1656,6 +1656,8 @@ export function AttendancePage() {
         title="Explicar mi excusa"
         subtitle={editingExcuseMemberId ? selectedEvent?.title : undefined}
         maxWidth="sm"
+        closeOnBackdrop={false}
+        closeOnEscape={false}
       >
         <div className="space-y-4">
           {editingExcuseMemberId && (

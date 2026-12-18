@@ -11,6 +11,8 @@ export interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
 }
 
 export function Modal({
@@ -21,6 +23,8 @@ export function Modal({
   children,
   footer,
   maxWidth = 'lg',
+  closeOnBackdrop = true,
+  closeOnEscape = true,
 }: ModalProps) {
   // Bloquear scroll de fondo y capturar tecla Escape
   useEffect(() => {
@@ -30,7 +34,7 @@ export function Modal({
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (closeOnEscape && e.key === 'Escape') {
         onClose();
       }
     };
@@ -40,7 +44,7 @@ export function Modal({
       document.body.style.overflow = originalOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [closeOnEscape, isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -57,7 +61,7 @@ export function Modal({
       {/* Telón de fondo completo de borde a borde */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
+        onClick={closeOnBackdrop ? onClose : undefined}
         aria-hidden="true"
       />
 
