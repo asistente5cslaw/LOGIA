@@ -210,6 +210,16 @@ export function DashboardPage() {
       || getEventCategory(nextMeeting) !== 'tenida'
       || (nextMeeting.status !== 'programada' && nextMeeting.status !== 'convocada')
     ) return;
+
+    // La excusa nunca se guarda como respuesta provisional. Primero se muestra
+    // el campo del motivo y solo el botón "Guardar excusa" crea el registro.
+    if (status === 'excusa' && homeAttendanceStatus !== 'excusa') {
+      setHomeAttendanceStatus('excusa');
+      setHomeExcuseSaved(false);
+      toast.info('Escribe el motivo de tu excusa y pulsa “Guardar excusa”.');
+      return;
+    }
+
     const nextStatus = homeAttendanceStatus === status ? 'ausente' : status;
     setSavingHomeAttendance(true);
     try {
@@ -227,11 +237,6 @@ export function DashboardPage() {
           ownMemberId,
           { id: user?.id, email: user?.email }
         );
-      } else {
-        await attendanceService.saveMemberExcusePending(nextMeeting.id, segmentId, ownMemberId, {
-          id: user?.id,
-          email: user?.email,
-        });
       }
       setHomeAttendanceStatus(nextStatus === 'ausente' ? null : nextStatus);
       // Retener el motivo localmente permite quitar y volver a seleccionar
@@ -240,8 +245,6 @@ export function DashboardPage() {
       toast.success(
         nextStatus === 'presente'
           ? 'Aviso de asistencia enviado. Secretaría registrará la asistencia oficial.'
-          : nextStatus === 'excusa'
-          ? 'Excusa registrada. Puedes explicar el motivo abajo.'
           : 'Respuesta retirada. Quedaste pendiente de responder.'
       );
     } catch {
