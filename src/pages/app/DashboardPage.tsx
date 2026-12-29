@@ -28,6 +28,7 @@ import {
   getEventCategory,
   getLocalIsoDate,
   isUpcomingEvent,
+  isUf21AttendanceTenida,
 } from '@/domain/dashboardStats';
 
 export function DashboardPage() {
@@ -98,7 +99,7 @@ export function DashboardPage() {
           }
           if (attendanceHistoryResult.status === 'fulfilled') {
             setOwnAttendanceHistory(attendanceHistoryResult.value);
-            const completed = evList.filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada');
+            const completed = evList.filter((event) => isUf21AttendanceTenida(event) && event.status === 'celebrada');
             const completedIds = new Set(completed.map((event) => event.id));
             const present = attendanceHistoryResult.value.filter((record) => record.memberId === ownMemberId && record.status === 'presente' && completedIds.has(record.eventId)).length;
             setOwnAttendancePercentage(completed.length ? Math.round((present / completed.length) * 100) : 0);
@@ -187,7 +188,7 @@ export function DashboardPage() {
   const ownAttendanceDetails = useMemo(() => {
     if (!ownMemberId) return [] as { event: LodgeEvent; status: AttendanceStatus }[];
     const completedMeetings = events
-      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+      .filter((event) => isUf21AttendanceTenida(event) && event.status === 'celebrada')
       .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
     const statusByEvent = new Map<string, AttendanceStatus>();
     ownAttendanceHistory.forEach((record) => {

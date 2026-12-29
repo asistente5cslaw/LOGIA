@@ -29,7 +29,7 @@ import { AppleSelect } from '@/components/shared/AppleSelect';
 import { AppleInput } from '@/components/shared/AppleInput';
 import { AppleEmoji } from '@/components/shared/AppleEmoji';
 import { formatDateSpanish, formatTime12, formatTimeRange12, normalizeDateOnly } from '@/lib/dateUtils';
-import { getLocalIsoDate } from '@/domain/dashboardStats';
+import { getLocalIsoDate, isUf21AttendanceTenida } from '@/domain/dashboardStats';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -112,8 +112,7 @@ export function AttendancePage() {
       // cuerpos y reuniones de Maestros no deben aparecer aquí.
       const attendanceEvents = evList.filter((e) => (
         e.status !== 'cancelada'
-        && e.bodyId === 'uf21'
-        && e.eventCategory === 'tenida'
+        && isUf21AttendanceTenida(e)
       ));
       setMeetings(attendanceEvents);
       setMembers(memList);
@@ -321,7 +320,7 @@ export function AttendancePage() {
   const attendancePercentages = useMemo<Record<string, AttendancePercentage>>(() => {
     const completedMeetingIds = new Set(
       meetings
-        .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+        .filter((event) => isUf21AttendanceTenida(event) && event.status === 'celebrada')
         .map((event) => event.id)
     );
     const memberMeetings = new Map<string, Map<string, AttendanceStatus>>();
@@ -370,7 +369,7 @@ export function AttendancePage() {
   const attendanceDetailDetails = useMemo(() => {
     if (!attendanceDetailMember) return [];
     const completedMeetings = meetings
-      .filter((event) => event.bodyId === 'uf21' && event.eventCategory === 'tenida' && event.status === 'celebrada')
+      .filter((event) => isUf21AttendanceTenida(event) && event.status === 'celebrada')
       .sort((a, b) => `${b.startDate}T${b.startTime || ''}`.localeCompare(`${a.startDate}T${a.startTime || ''}`));
     const statusByEvent = new Map<string, AttendanceStatus>();
     attendanceHistory.forEach((record) => {
