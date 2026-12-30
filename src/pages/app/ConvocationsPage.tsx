@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock3, Download, ExternalLink, FileText, MapPin, Search } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clock3, Download, ExternalLink, FileText, MapPin, Search } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Modal } from '@/components/shared/Modal';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -203,25 +203,14 @@ export function ConvocationsPage() {
         subtitle={selectedPdfName || selectedEvent?.convocationPdfFileName || selectedEvent?.title}
         maxWidth="xl"
         footer={viewerUrl ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {selectedEvent && (selectedEvent.convocationPdfs?.length || 0) > 1 && (
-              <button
-                type="button"
-                onClick={() => { setViewerUrl(null); setSelectedPdfName(null); }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-container"
-              >
-                Volver a seleccionar PDF
-              </button>
-            )}
-            <a
-              href={viewerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10"
-            >
-              <Download className="h-3.5 w-3.5" /> Abrir / descargar PDF
-            </a>
-          </div>
+          <a
+            href={viewerUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10"
+          >
+            <Download className="h-3.5 w-3.5" /> Abrir / descargar PDF
+          </a>
         ) : undefined}
       >
         {selectedEvent && !viewerUrl && !isLoadingViewer && (selectedEvent.convocationPdfs?.length || selectedEvent.convocationPdfUrl) && (selectedEvent.convocationPdfs?.length || 0) > 1 ? (
@@ -242,7 +231,18 @@ export function ConvocationsPage() {
         ) : isLoadingViewer ? (
           <div className="flex min-h-[55vh] items-center justify-center text-sm text-ink-muted">Cargando PDF…</div>
         ) : viewerUrl ? (
-          <iframe src={viewerUrl} title="Visor de convocatoria PDF" className="h-[70vh] min-h-[420px] w-full rounded-lg border border-border bg-white" />
+          <div>
+            {selectedEvent && (selectedEvent.convocationPdfs?.length || 0) > 1 && (
+              <button
+                type="button"
+                onClick={() => { setViewerUrl(null); setSelectedPdfName(null); }}
+                className="mb-3 inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-container"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Volver a seleccionar PDF
+              </button>
+            )}
+            <iframe src={viewerUrl} title="Visor de convocatoria PDF" className="h-[70vh] min-h-[420px] w-full rounded-lg border border-border bg-white" />
+          </div>
         ) : (
           <div className="py-12 text-center text-sm text-ink-muted">No se pudo cargar el PDF.</div>
         )}
