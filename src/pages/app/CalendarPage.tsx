@@ -179,12 +179,13 @@ export function CalendarPage() {
   const [convocationText, setConvocationText] = useState('');
   const [copied, setCopied] = useState(false);
   const [isSendingPush, setIsSendingPush] = useState(false);
-  const [convocationPdfFile, setConvocationPdfFile] = useState<File | null>(null);
+  const [convocationPdfFiles, setConvocationPdfFiles] = useState<File[]>([]);
   const [convocationPdfViewerUrl, setConvocationPdfViewerUrl] = useState<string | null>(null);
   const [isLoadingConvocationPdf, setIsLoadingConvocationPdf] = useState(false);
   const [isUploadingConvocationPdf, setIsUploadingConvocationPdf] = useState(false);
   const [isDeletingConvocationPdf, setIsDeletingConvocationPdf] = useState(false);
   const [confirmingConvocationPdfDeletion, setConfirmingConvocationPdfDeletion] = useState(false);
+  const [pendingConvocationPdfDeletion, setPendingConvocationPdfDeletion] = useState<{ id: string; path: string } | null>(null);
 
   // Formulario nuevo evento
   const [formTitle, setFormTitle] = useState('');
@@ -530,16 +531,17 @@ export function CalendarPage() {
 
   const openConvocation = (ev: LodgeEvent) => {
     setConvocationEvent(ev);
-    setConvocationPdfFile(null);
+    setConvocationPdfFiles([]);
     setConvocationPdfViewerUrl(null);
     const localDraft = localStorage.getItem(getConvocationDraftStorageKey(ev.id))?.trim();
     const text = ev.convocationText?.trim() || localDraft || convocationService.generateOfficialText(ev);
     setConvocationText(text);
     setCopied(false);
     setShowConvocationModal(true);
-    if (ev.convocationPdfUrl) {
+    const firstPdfPath = ev.convocationPdfs?.[0]?.path || ev.convocationPdfUrl;
+    if (firstPdfPath) {
       setIsLoadingConvocationPdf(true);
-      void eventService.getConvocationPdfViewerUrl(ev.convocationPdfUrl)
+      void eventService.getConvocationPdfViewerUrl(firstPdfPath)
         .then(setConvocationPdfViewerUrl)
         .catch(() => toast.error('No se pudo abrir el PDF de la convocatoria.'))
         .finally(() => setIsLoadingConvocationPdf(false));
@@ -581,25 +583,39 @@ export function CalendarPage() {
   };
 
   const handleUploadConvocationPdf = async () => {
-    if (!convocationEvent || !convocationPdfFile) return;
-    const validation = eventService.validateConvocationPdfFile(convocationPdfFile);
-    if (!validation.valid) {
-      toast.error(validation.error);
-      return;
+    if (!convocationEvent || convocationPdfFiles.length === 0) return;
+    for (const file of convocationPdfFiles) {
+      const validation = eventService.validateConvocationPdfFile(file);
+      if (!validation.valid) {
+        toast.error(`${file.name}: ${validation.error}`);
+        return;
+      }
     }
     setIsUploadingConvocationPdf(true);
     try {
-      const metadata = await eventService.uploadConvocationPdf(convocationEvent.id, convocationPdfFile);
+      const uploadedPdfs = [];
+      for (const file of convocationPdfFiles) {
+        const metadata = await eventService.uploadConvocationPdf(convocationEvent.id, file);
+        uploadedPdfs.push({
+          id: metadata.id,
+          eventId: metadata.eventId,
+          path: metadata.path,
+          fileName: metadata.fileName,
+          fileSize: metadata.fileSize,
+          createdAt: metadata.createdAt,
+        });
+      }
       const updatedEvent = {
         ...convocationEvent,
-        convocationPdfUrl: metadata.path,
-        convocationPdfFileName: metadata.fileName,
-        convocationPdfFileSize: metadata.fileSize,
+        convocationPdfs: [...(convocationEvent.convocationPdfs || []), ...uploadedPdfs],
       };
       setConvocationEvent(updatedEvent);
-      setConvocationPdfFile(null);
-      setConvocationPdfViewerUrl(await eventService.getConvocationPdfViewerUrl(metadata.path));
-      toast.success('PDF de la convocatoria cargado correctamente.');
+      setConvocationPdfFiles([]);
+      const lastUploadedPdf = uploadedPdfs[uploadedPdfs.length - 1];
+      if (lastUploadedPdf) {
+        setConvocationPdfViewerUrl(await eventService.getConvocationPdfViewerUrl(lastUploadedPdf.path));
+      }
+      toast.success(`${uploadedPdfs.length} PDF${uploadedPdfs.length === 1 ? '' : 's'} de la convocatoria cargado${uploadedPdfs.length === 1 ? '' : 's'} correctamente.`);
       void loadData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo cargar el PDF de la convocatoria.');
@@ -608,14 +624,15 @@ export function CalendarPage() {
     }
   };
 
-  const handleDeleteConvocationPdf = async () => {
-    if (!convocationEvent?.convocationPdfUrl) return;
+  const handleDeleteConvocationPdf = async (pdf: { id: string; path: string }) => {
+    if (!convocationEvent) return;
     setIsDeletingConvocationPdf(true);
     try {
-      await eventService.deleteConvocationPdf(convocationEvent.id, convocationEvent.convocationPdfUrl);
-      setConvocationEvent({ ...convocationEvent, convocationPdfUrl: undefined, convocationPdfFileName: undefined, convocationPdfFileSize: undefined });
+      await eventService.deleteConvocationPdf(convocationEvent.id, pdf.path, pdf.id);
+      setConvocationEvent({ ...convocationEvent, convocationPdfs: (convocationEvent.convocationPdfs || []).filter((item) => item.id !== pdf.id) });
       setConvocationPdfViewerUrl(null);
       setConfirmingConvocationPdfDeletion(false);
+      setPendingConvocationPdfDeletion(null);
       toast.success('PDF de la convocatoria eliminado.');
       void loadData();
     } catch (error) {
@@ -626,13 +643,14 @@ export function CalendarPage() {
   };
 
   const handleOpenConvocationPdf = async (ev: LodgeEvent) => {
-    if (!ev.convocationPdfUrl) return;
+    const pdfPath = ev.convocationPdfs?.[0]?.path || ev.convocationPdfUrl;
+    if (!pdfPath) return;
     setConvocationEvent(ev);
     setConvocationPdfViewerUrl(null);
     setIsLoadingConvocationPdf(true);
     setShowConvocationModal(false);
     try {
-      setConvocationPdfViewerUrl(await eventService.getConvocationPdfViewerUrl(ev.convocationPdfUrl));
+      setConvocationPdfViewerUrl(await eventService.getConvocationPdfViewerUrl(pdfPath));
     } catch {
       toast.error('No se pudo abrir el PDF de la convocatoria.');
       return;
@@ -1059,7 +1077,7 @@ export function CalendarPage() {
                             <Send className="h-3.5 w-3.5" /> {ev.status === 'celebrada' ? 'Cargar PDF' : 'Convocatoria'}
                           </button>
                         )}
-                        {ev.convocationPdfUrl && (
+                        {(ev.convocationPdfUrl || ev.convocationPdfs?.length) && (
                           <button
                             type="button"
                             onClick={() => void handleOpenConvocationPdf(ev)}
@@ -1229,7 +1247,7 @@ export function CalendarPage() {
                         <span>{ev.status === 'celebrada' ? 'Cargar PDF' : 'Convocatoria'}</span>
                       </button>
                     )}
-                    {ev.convocationPdfUrl && (
+                    {(ev.convocationPdfUrl || ev.convocationPdfs?.length) && (
                       <button
                         type="button"
                         onClick={() => void handleOpenConvocationPdf(ev)}
@@ -1657,46 +1675,59 @@ export function CalendarPage() {
                   id="convocation-pdf-upload"
                   type="file"
                   accept="application/pdf,.pdf"
+                  multiple
+                  onClick={(event) => { event.currentTarget.value = ''; }}
                   onChange={(event) => {
-                    const file = event.target.files?.[0] || null;
-                    if (!file) return;
-                    const validation = eventService.validateConvocationPdfFile(file);
-                    if (!validation.valid) {
-                      toast.error(validation.error);
-                      event.target.value = '';
-                      return;
+                    const files = Array.from(event.target.files || []);
+                    if (files.length === 0) return;
+                    for (const file of files) {
+                      const validation = eventService.validateConvocationPdfFile(file);
+                      if (!validation.valid) {
+                        toast.error(`${file.name}: ${validation.error}`);
+                        event.target.value = '';
+                        return;
+                      }
                     }
-                    setConvocationPdfFile(file);
+                    setConvocationPdfFiles(files);
                   }}
                   className="block w-full text-xs text-ink-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary-pressed"
                 />
-                {convocationPdfFile && (
+                {convocationPdfFiles.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="truncate text-ink-secondary">Seleccionado: {convocationPdfFile.name}</span>
+                    <div className="min-w-0 space-y-1 text-ink-secondary">
+                      <p className="font-semibold">Seleccionados: {convocationPdfFiles.length} PDF{convocationPdfFiles.length === 1 ? '' : 's'}</p>
+                      {convocationPdfFiles.map((file) => (
+                        <p key={`${file.name}-${file.size}-${file.lastModified}`} className="truncate">• {file.name}</p>
+                      ))}
+                    </div>
                     <button
                       type="button"
                       onClick={() => void handleUploadConvocationPdf()}
                       disabled={isUploadingConvocationPdf}
                       className="rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-60"
                     >
-                      {isUploadingConvocationPdf ? 'Cargando…' : 'Guardar PDF'}
+                      {isUploadingConvocationPdf ? 'Cargando…' : `Guardar ${convocationPdfFiles.length} PDF${convocationPdfFiles.length === 1 ? '' : 's'}`}
                     </button>
                   </div>
                 )}
-                {convocationEvent.convocationPdfUrl && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] font-medium text-success">
-                      PDF cargado: {convocationEvent.convocationPdfFileName || 'convocatoria.pdf'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingConvocationPdfDeletion(true)}
-                      disabled={isDeletingConvocationPdf}
-                      className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11px] font-semibold text-destructive disabled:opacity-60"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {isDeletingConvocationPdf ? 'Eliminando…' : 'Eliminar PDF'}
-                    </button>
+                {(convocationEvent.convocationPdfs?.length || convocationEvent.convocationPdfUrl) && (
+                  <div className="space-y-2">
+                    {(convocationEvent.convocationPdfs?.length ? convocationEvent.convocationPdfs : convocationEvent.convocationPdfUrl ? [{ id: 'legacy', path: convocationEvent.convocationPdfUrl, fileName: convocationEvent.convocationPdfFileName || 'convocatoria.pdf' }] : []).map((pdf) => (
+                      <div key={pdf.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/20 bg-success/5 px-2.5 py-2">
+                        <p className="min-w-0 truncate text-[11px] font-medium text-success">PDF cargado: {pdf.fileName}</p>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => void eventService.getConvocationPdfViewerUrl(pdf.path).then(setConvocationPdfViewerUrl)} className="text-[11px] font-semibold text-primary hover:underline">Ver</button>
+                          <button
+                            type="button"
+                            onClick={() => { setPendingConvocationPdfDeletion({ id: pdf.id, path: pdf.path }); setConfirmingConvocationPdfDeletion(true); }}
+                            disabled={isDeletingConvocationPdf}
+                            className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11px] font-semibold text-destructive disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                     {confirmingConvocationPdfDeletion && (
                       <div className="basis-full rounded-lg border border-destructive/25 bg-destructive/5 p-2.5">
                         <p className="text-[11px] font-semibold text-destructive">
@@ -1705,14 +1736,14 @@ export function CalendarPage() {
                         <div className="mt-2 flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => setConfirmingConvocationPdfDeletion(false)}
+                            onClick={() => { setConfirmingConvocationPdfDeletion(false); setPendingConvocationPdfDeletion(null); }}
                             className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink-secondary"
                           >
                             Cancelar
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteConvocationPdf()}
+                            onClick={() => pendingConvocationPdfDeletion && void handleDeleteConvocationPdf(pendingConvocationPdfDeletion)}
                             disabled={isDeletingConvocationPdf}
                             className="rounded-lg bg-destructive px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-60"
                           >

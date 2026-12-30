@@ -50,7 +50,7 @@ export function ConvocationsPage() {
     const today = getTodayIsoDate();
 
     return events
-      .filter((event) => Boolean(event.convocationPdfUrl))
+      .filter((event) => Boolean(event.convocationPdfUrl || event.convocationPdfs?.length))
       .filter((event) => {
         if (filter === 'proximas') return event.startDate >= today && event.status !== 'cancelada';
         if (filter === 'celebradas') return event.status === 'celebrada';
@@ -58,7 +58,7 @@ export function ConvocationsPage() {
       })
       .filter((event) => {
         if (!query) return true;
-        return [event.title, event.location, event.convocationPdfFileName || '', event.eventCategory]
+        return [event.title, event.location, event.convocationPdfFileName || '', ...(event.convocationPdfs || []).map((pdf) => pdf.fileName), event.eventCategory]
           .some((value) => value.toLowerCase().includes(query));
       })
       .sort((a, b) => {
@@ -72,12 +72,13 @@ export function ConvocationsPage() {
   }, [events, filter, searchQuery]);
 
   const openConvocation = async (event: LodgeEvent) => {
-    if (!event.convocationPdfUrl) return;
+    const pdfPath = event.convocationPdfs?.[0]?.path || event.convocationPdfUrl;
+    if (!pdfPath) return;
     setSelectedEvent(event);
     setViewerUrl(null);
     setIsLoadingViewer(true);
     try {
-      setViewerUrl(await eventService.getConvocationPdfViewerUrl(event.convocationPdfUrl));
+      setViewerUrl(await eventService.getConvocationPdfViewerUrl(pdfPath));
     } catch {
       toast.error('No se pudo abrir el PDF de la convocatoria.');
     } finally {
@@ -169,7 +170,7 @@ export function ConvocationsPage() {
                       {event.startTime && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{formatTime12(event.startTime)}</span>}
                       <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.location}</span>
                     </div>
-                    <p className="truncate text-[11px] text-ink-muted">{event.convocationPdfFileName || 'Convocatoria PDF'}</p>
+                    <p className="truncate text-[11px] text-ink-muted">{event.convocationPdfs?.length || 1} PDF{(event.convocationPdfs?.length || 1) === 1 ? '' : 's'} adjunto{(event.convocationPdfs?.length || 1) === 1 ? '' : 's'}</p>
                   </div>
                 </div>
                 <span className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary group-hover:bg-primary/10">

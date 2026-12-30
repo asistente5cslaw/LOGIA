@@ -170,6 +170,7 @@ export interface LodgeEvent {
   convocationPdfUrl?: string;
   convocationPdfFileName?: string;
   convocationPdfFileSize?: number;
+  convocationPdfs?: ConvocationPdf[];
   googleCalendarEventId?: string;
   googleCalendarHtmlLink?: string;
   googleCalendarSyncStatus?: 'not_connected' | 'synced' | 'pending' | 'error';
@@ -184,6 +185,15 @@ export interface LodgeEvent {
   conflictApprovedBy?: string;
   conflictApprovedAt?: string;
   degreeSegments?: EventDegreeSegment[];
+}
+
+export interface ConvocationPdf {
+  id: string;
+  eventId: string;
+  path: string;
+  fileName: string;
+  fileSize?: number;
+  createdAt: string;
 }
 
 export interface EventConflict {

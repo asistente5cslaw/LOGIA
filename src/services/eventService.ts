@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import type { LodgeEvent, EventConflict, EventDegreeSegment, MasonicBodyId, InstitutionalRoleCode, MasonicDegree, EventCategory } from '@/types';
+import type { LodgeEvent, EventConflict, EventDegreeSegment, MasonicBodyId, InstitutionalRoleCode, MasonicDegree, EventCategory, ConvocationPdf } from '@/types';
 import { auditService } from './auditService';
 import { getIsoDateInTimeZone, parseLodgeDateTime } from '@/lib/dateUtils';
 
@@ -86,6 +86,17 @@ export const eventService = {
     if (error) throw error;
     if (data) {
       const segments = await this.getDegreeSegments(data.map((d) => d.id));
+      const { data: pdfRows } = await supabase
+        .from('event_convocation_pdfs')
+        .select('id,event_id,path,file_name,file_size,created_at')
+        .in('event_id', data.map((d) => d.id))
+        .order('created_at', { ascending: true });
+      const pdfsByEvent = new Map<string, ConvocationPdf[]>();
+      (pdfRows || []).forEach((row) => {
+        const list = pdfsByEvent.get(row.event_id) || [];
+        list.push({ id: row.id, eventId: row.event_id, path: row.path, fileName: row.file_name, fileSize: row.file_size || undefined, createdAt: row.created_at });
+        pdfsByEvent.set(row.event_id, list);
+      });
       return data.map((d) => ({
             id: d.id,
             title: d.title,
@@ -104,6 +115,7 @@ export const eventService = {
             convocationPdfUrl: d.convocation_pdf_url,
             convocationPdfFileName: d.convocation_pdf_file_name,
             convocationPdfFileSize: d.convocation_pdf_file_size,
+            convocationPdfs: pdfsByEvent.get(d.id) || [],
             googleCalendarEventId: d.google_calendar_event_id || undefined,
             googleCalendarHtmlLink: d.google_calendar_html_link || undefined,
             googleCalendarSyncStatus: d.google_calendar_sync_status || 'not_connected',
@@ -348,9 +360,12 @@ export const eventService = {
   },
 
   async uploadConvocationPdf(eventId: string, file: File): Promise<{
+    id: string;
+    eventId: string;
     path: string;
     fileName: string;
     fileSize: number;
+    createdAt: string;
   }> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     const validation = this.validateConvocationPdfFile(file);
@@ -362,17 +377,14 @@ export const eventService = {
       .upload(path, file, { contentType: 'application/pdf', upsert: false });
     if (uploadError) throw uploadError;
 
-    const { error: updateError } = await supabase
-      .from('events')
-      .update({
-        convocation_pdf_url: path,
-        convocation_pdf_file_name: file.name,
-        convocation_pdf_file_size: file.size,
-      })
-      .eq('id', eventId);
-    if (updateError) throw updateError;
+    const { data, error: insertError } = await supabase
+      .from('event_convocation_pdfs')
+      .insert({ event_id: eventId, path, file_name: file.name, file_size: file.size })
+      .select('id,event_id,path,file_name,file_size,created_at')
+      .single();
+    if (insertError) throw insertError;
 
-    return { path, fileName: file.name, fileSize: file.size };
+    return { id: data.id, eventId: data.event_id, path: data.path, fileName: data.file_name, fileSize: data.file_size, createdAt: data.created_at };
   },
 
   async getConvocationPdfViewerUrl(pdfPath: string): Promise<string> {
@@ -384,17 +396,14 @@ export const eventService = {
     return data.signedUrl;
   },
 
-  async deleteConvocationPdf(eventId: string, pdfPath?: string): Promise<void> {
+  async deleteConvocationPdf(eventId: string, pdfPath?: string, pdfId?: string): Promise<void> {
     if (!isSupabaseConfigured()) throw new Error('Supabase no está configurado.');
     if (pdfPath && !/^https?:\/\//i.test(pdfPath)) {
       const { error: storageError } = await supabase.storage.from('convocation-pdfs').remove([pdfPath]);
       if (storageError) throw storageError;
     }
-    const { error } = await supabase.from('events').update({
-      convocation_pdf_url: null,
-      convocation_pdf_file_name: null,
-      convocation_pdf_file_size: null,
-    }).eq('id', eventId);
+    const baseQuery = supabase.from('event_convocation_pdfs').delete().eq('event_id', eventId);
+    const { error } = await (pdfId ? baseQuery.eq('id', pdfId) : baseQuery.eq('path', pdfPath || ''));
     if (error) throw error;
   },
 

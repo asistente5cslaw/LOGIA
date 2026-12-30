@@ -29,7 +29,7 @@ import { AppleSelect } from '@/components/shared/AppleSelect';
 import { AppleInput } from '@/components/shared/AppleInput';
 import { AppleEmoji } from '@/components/shared/AppleEmoji';
 import { formatDateSpanish, formatTime12, formatTimeRange12, normalizeDateOnly } from '@/lib/dateUtils';
-import { getLocalIsoDate, isUf21AttendanceTenida } from '@/domain/dashboardStats';
+import { isUf21AttendanceTenida } from '@/domain/dashboardStats';
 import { toast } from 'sonner';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { ErrorState } from '@/components/shared/ErrorState';
