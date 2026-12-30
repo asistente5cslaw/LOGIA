@@ -1688,7 +1688,13 @@ export function CalendarPage() {
                         return;
                       }
                     }
-                    setConvocationPdfFiles(files);
+                    setConvocationPdfFiles((currentFiles) => {
+                      const existingKeys = new Set(currentFiles.map((file) => `${file.name}-${file.size}-${file.lastModified}`));
+                      return [
+                        ...currentFiles,
+                        ...files.filter((file) => !existingKeys.has(`${file.name}-${file.size}-${file.lastModified}`)),
+                      ];
+                    });
                   }}
                   className="block w-full text-xs text-ink-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary-pressed"
                 />
