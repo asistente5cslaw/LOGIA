@@ -23,6 +23,7 @@ export function ConvocationsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<ConvocationFilter>('todas');
   const [selectedEvent, setSelectedEvent] = useState<LodgeEvent | null>(null);
+  const [selectedPdfName, setSelectedPdfName] = useState<string | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [isLoadingViewer, setIsLoadingViewer] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -72,9 +73,21 @@ export function ConvocationsPage() {
   }, [events, filter, searchQuery]);
 
   const openConvocation = async (event: LodgeEvent) => {
-    const pdfPath = event.convocationPdfs?.[0]?.path || event.convocationPdfUrl;
-    if (!pdfPath) return;
     setSelectedEvent(event);
+    setViewerUrl(null);
+    setSelectedPdfName(null);
+    const pdfs = event.convocationPdfs?.length
+      ? event.convocationPdfs
+      : event.convocationPdfUrl
+        ? [{ path: event.convocationPdfUrl, fileName: event.convocationPdfFileName || 'convocatoria.pdf' }]
+        : [];
+    if (pdfs.length === 1) {
+      await openPdf(event, pdfs[0].path, pdfs[0].fileName);
+    }
+  };
+
+  const openPdf = async (_event: LodgeEvent, pdfPath: string, fileName: string) => {
+    setSelectedPdfName(fileName);
     setViewerUrl(null);
     setIsLoadingViewer(true);
     try {
@@ -89,6 +102,7 @@ export function ConvocationsPage() {
   const closeViewer = () => {
     setSelectedEvent(null);
     setViewerUrl(null);
+    setSelectedPdfName(null);
   };
 
   return (
@@ -186,7 +200,7 @@ export function ConvocationsPage() {
         isOpen={Boolean(selectedEvent)}
         onClose={closeViewer}
         title="Convocatoria PDF"
-        subtitle={selectedEvent?.convocationPdfFileName || selectedEvent?.title}
+        subtitle={selectedPdfName || selectedEvent?.convocationPdfFileName || selectedEvent?.title}
         maxWidth="xl"
         footer={viewerUrl ? (
           <a
@@ -199,7 +213,22 @@ export function ConvocationsPage() {
           </a>
         ) : undefined}
       >
-        {isLoadingViewer ? (
+        {selectedEvent && !viewerUrl && !isLoadingViewer && (selectedEvent.convocationPdfs?.length || selectedEvent.convocationPdfUrl) && (selectedEvent.convocationPdfs?.length || 0) > 1 ? (
+          <div className="space-y-2 py-2">
+            <p className="text-sm font-semibold text-ink">Selecciona el PDF que deseas ver:</p>
+            {selectedEvent.convocationPdfs?.map((pdf) => (
+              <button
+                key={pdf.id}
+                type="button"
+                onClick={() => void openPdf(selectedEvent, pdf.path, pdf.fileName)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-container-low px-3 py-3 text-left text-xs text-ink hover:border-primary/40 hover:bg-primary/5"
+              >
+                <span className="min-w-0 truncate font-semibold">{pdf.fileName}</span>
+                <ExternalLink className="h-4 w-4 shrink-0 text-primary" />
+              </button>
+            ))}
+          </div>
+        ) : isLoadingViewer ? (
           <div className="flex min-h-[55vh] items-center justify-center text-sm text-ink-muted">Cargando PDF…</div>
         ) : viewerUrl ? (
           <iframe src={viewerUrl} title="Visor de convocatoria PDF" className="h-[70vh] min-h-[420px] w-full rounded-lg border border-border bg-white" />
