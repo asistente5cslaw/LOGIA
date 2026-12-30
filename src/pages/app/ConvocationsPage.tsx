@@ -203,14 +203,25 @@ export function ConvocationsPage() {
         subtitle={selectedPdfName || selectedEvent?.convocationPdfFileName || selectedEvent?.title}
         maxWidth="xl"
         footer={viewerUrl ? (
-          <a
-            href={viewerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10"
-          >
-            <Download className="h-3.5 w-3.5" /> Abrir / descargar PDF
-          </a>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {selectedEvent && (selectedEvent.convocationPdfs?.length || 0) > 1 && (
+              <button
+                type="button"
+                onClick={() => { setViewerUrl(null); setSelectedPdfName(null); }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-container"
+              >
+                Volver a seleccionar PDF
+              </button>
+            )}
+            <a
+              href={viewerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10"
+            >
+              <Download className="h-3.5 w-3.5" /> Abrir / descargar PDF
+            </a>
+          </div>
         ) : undefined}
       >
         {selectedEvent && !viewerUrl && !isLoadingViewer && (selectedEvent.convocationPdfs?.length || selectedEvent.convocationPdfUrl) && (selectedEvent.convocationPdfs?.length || 0) > 1 ? (
