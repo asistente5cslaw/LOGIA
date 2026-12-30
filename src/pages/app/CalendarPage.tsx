@@ -1702,9 +1702,23 @@ export function CalendarPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="min-w-0 space-y-1 text-ink-secondary">
                       <p className="font-semibold">Seleccionados: {convocationPdfFiles.length} PDF{convocationPdfFiles.length === 1 ? '' : 's'}</p>
-                      {convocationPdfFiles.map((file) => (
-                        <p key={`${file.name}-${file.size}-${file.lastModified}`} className="truncate">• {file.name}</p>
-                      ))}
+                      {convocationPdfFiles.map((file) => {
+                        const fileKey = `${file.name}-${file.size}-${file.lastModified}`;
+                        return (
+                          <div key={fileKey} className="flex min-w-0 items-center gap-2">
+                            <p className="min-w-0 truncate">• {file.name}</p>
+                            <button
+                              type="button"
+                              onClick={() => setConvocationPdfFiles((currentFiles) => currentFiles.filter((item) => item !== file))}
+                              disabled={isUploadingConvocationPdf}
+                              className="shrink-0 font-semibold text-destructive hover:underline disabled:opacity-60"
+                              aria-label={`Quitar ${file.name}`}
+                            >
+                              Quitar
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"
